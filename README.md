@@ -2,9 +2,41 @@
 
 FastAPI and MySQL 8.4 operations panel for Istanbul buses.
 
-## Local development
+[Open the live demo](https://bosphoroute.onrender.com/ui)
 
-Install the pinned dependencies from requirements.txt in a Python 3.11 virtual environment. Load istanbul_schema.sql, istanbul_demo.sql, fleet_history.sql and simulation.sql in order once on a new MySQL server. The schema is bosphoroute_istanbul. Set DB_HOST, DB_PORT, DB_NAME, DB_USER and DB_PASSWORD for a dedicated application account. Run `python -m uvicorn main:app --host 127.0.0.1` and open /ui.
+## Lab 3 repository
+
+| Path | Contents |
+| --- | --- |
+| [sql/01_schema_ddl.sql](sql/01_schema_ddl.sql) | Database, 8 operational tables, 4 simulation tables, 4 views, 2 procedures and 2 triggers |
+| [sql/02_data_seed.sql](sql/02_data_seed.sql) | Istanbul fixture, fleet history and simulation clock |
+| [sql/03_business_queries.sql](sql/03_business_queries.sql) | Nine exercises covering joins, CTEs, window functions, service levels and integrity |
+| [app/](app/) | FastAPI, MySQL access, simulation, browser UI, route geometry and checks |
+
+## Local setup with MySQL Workbench
+
+Use MySQL 8.4, Python 3.11 and a clean instance. Run the first two scripts once, in order, as a database administrator in MySQL Workbench. Execute the entire files so the delimiter changes take effect. The first script creates bosphoroute_istanbul. The second populates it. Run 03_business_queries.sql as often as needed. Q8 shows active trips after the simulation starts.
+
+For the local app create an account on the same server. Replace the example password with your own before executing.
+
+```sql
+CREATE USER 'panel'@'localhost' IDENTIFIED BY 'replace-with-your-own-local-password';
+GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE ON bosphoroute_istanbul.* TO 'panel'@'localhost';
+```
+
+From the repository root in Bash or zsh, adjust DB_PORT to your MySQL port. Enter the account password when prompted.
+
+```sh
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r app/requirements.txt
+export DB_HOST=127.0.0.1 DB_PORT=3306 DB_NAME=bosphoroute_istanbul DB_USER=panel
+read -rs DB_PASSWORD
+export DB_PASSWORD
+python -m uvicorn main:app --app-dir app --host 127.0.0.1 --port 8091
+```
+
+Open [the local panel](http://127.0.0.1:8091/ui). Check /dashboard for 9 routes and 36 buses on the fresh fixture. Run sql/presentation.sql in Workbench against the same server to compare 59R with the map. At 60× speed select Start, pause and run sql/simulation_queries.sql.
 
 ## Deployment
 
@@ -12,7 +44,7 @@ Use server:app behind HTTPS. The username is operator and PANEL_PASSWORD must be
 
 ## Data
 
-IETT GetRoutePinV2 provided route sections and stop coordinates. Source URLs are recorded in istanbul_demo.sql. The vehicle, schedule, allocation and passenger records simulate 13 December 2026. Vehicle markers represent the most recent count, not GPS. The map uses OpenFreeMap, OpenMapTiles and OpenStreetMap. Vendored libraries include their licenses in static/.
+IETT GetRoutePinV2 provided route sections and stop coordinates. Source URLs are recorded in sql/02_data_seed.sql. The vehicle, schedule, allocation and passenger records simulate 13 December 2026. Markers identify the latest count or interpolate simulated movement between scheduled stops. The map uses OpenFreeMap, OpenMapTiles and OpenStreetMap. Vendored libraries include their licenses in app/static/.
 
 ## Temporary Render demo
 
@@ -26,17 +58,17 @@ Create the schema and import the demo once on an empty MySQL 8 server. Use rende
 
 ## Checking passenger loads
 
-Run presentation.sql with a MySQL client on the Istanbul database. The first result identifies the server and schema. The remaining results show line totals, per-trip counts and ordered stops for the selected trip. SQL NULL corresponds to a dash in the UI. Change @line to inspect another route. The map requests /routes/{route_id}/stop-flow?trip_id=... and uses vw_trip_occupancy for the selected trip. The map header shows completed trips only. Stop rankings include all measured boardings. Run python test_flow.py with httpx installed and the local database environment configured to compare every trip with live-occupancy.
+Run sql/presentation.sql with a MySQL client on the Istanbul database. The first result identifies the server and schema. The remaining results show line totals, per-trip counts and ordered stops for the selected trip. SQL NULL corresponds to a dash in the UI. Change @line to inspect another route. The map requests /routes/{route_id}/stop-flow?trip_id=... and uses vw_trip_occupancy for the selected trip. The map header shows completed trips only. Stop rankings include all measured boardings. Run python app/test_flow.py with httpx installed and the local database environment configured to compare every trip with live-occupancy.
 
 ## Fleet history
 
-After loading istanbul_demo.sql, run fleet_history.sql for the original 36 vehicles. Docker runs both automatically. The synthetic backfill models four Friday departures and two Saturday departures per vehicle, before the Sunday demonstration. The maintenance status describes Sunday only. Run check_history.sql to inspect capacity, overlaps, passenger balances and time-of-day averages.
+The seed includes history for all 36 original vehicles. The synthetic backfill models four Friday departures and two Saturday departures per vehicle, before the Sunday demonstration. The maintenance status describes Sunday only. Run sql/check_history.sql to inspect capacity, overlaps, passenger balances and time-of-day averages.
 
-The fleet screen separates the most recent stop reading from mean occupancy across measured stops on that trip. Geçmiş lists measured trips and links to their ordered stops. A completed trip can finish at zero even if its peak was high.
+The fleet screen separates the most recent stop reading from mean occupancy across measured stops on that trip. History lists measured trips and links to their ordered stops. A completed trip can finish at zero even if its peak was high.
 
 ## Shared simulation
 
-Apply simulation.sql once to an existing Istanbul installation after fleet_history.sql. Run simulation_queries.sql in the MySQL client to compare live results with the UI. In the free container all four scripts run on startup. Local and hosted databases are independent.
+Run sql/simulation_queries.sql in the MySQL client to compare live results with the UI. In the free container the schema and seed scripts run on startup. Local and hosted databases are independent.
 
 Start at 17:00 Istanbul time on 14 December 2026. A run ends at 22:00. At the default 60x rate one wall-clock second advances the demo by one minute. Timing uses MySQL UTC timestamps and an application worker. The worker locks SimulationClock and commits each batch of PassengerCounts, Trips statuses and hourly RouteDemand rows together. Polling clients do not create counts. SimulationEvents holds planned events derived from Friday profiles, not observed passenger records. The first trips start before 17:00 to populate the opening stops. Subsequent trips rotate active vehicles. No GPS or sensor data is used.
 
