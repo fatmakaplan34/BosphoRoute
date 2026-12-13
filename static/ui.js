@@ -53,19 +53,23 @@ function explorer(stops,selected,geometry){
  const total=k=>measured.length?measured.reduce((n,s)=>n+Number(s[k]),0):'—'
  const label=s=>s.stop_name.toLocaleLowerCase('tr').replace(/(^|[ -])\p{L}/gu,c=>c.toLocaleUpperCase('tr'))
  const last=selected?.location_label
- const fleet=buses.filter(b=>trips.some(t=>t.route_id==rid&&t.bus_id===b.bus_id))
+ const departures=trips.filter(t=>t.route_id==rid)
+ const states={'In Progress':'Devam ediyor',Completed:'Tamamlandı',Scheduled:'Planlandı',Cancelled:'İptal',Unknown:'Bilinmiyor'}
+ const trip=departures.find(t=>t.trip_id==tid)
  main.innerHTML=`<div id="map"></div><section class="panel"><div class="pad">
  <h1>Hat ve duraklar</h1>
  <div class="route"><b class="badge">${code(rid)}</b><span>${esc(r.route_name.replace(r.route_number, "").trim()||r.route_name)}</span>${icon(7)}<select aria-label="Hat seç" id="route">${routeOpts(rid)}</select></div>
- ${stats([[icon(8)+' Biniş',total('total_boardings')],[icon(9)+' İniş',total('total_alightings')],[icon(3)+' Net yük',total('net_stop_change')]])}
- <div class="flex"><b>Duraklar · ${stops.length}</b><small>Tüm seferler</small></div>
+ <div class="flex"><b>Hat toplamı</b><small>Tüm seferler</small></div>
+ ${stats([[icon(8)+' Biniş',total('total_boardings')],[icon(9)+' İniş',total('total_alightings')]])}
+ <div class="flex"><b>Sefer</b><small>${esc(states[trip?.trip_status]||'Sefer yok')}</small></div>
+ <select id="departure" aria-label="Sefer seç">${options(departures,t=>t.trip_id,t=>fmt(t.departure_time)+' · '+plate(t.bus_id),tid)}</select>
  <div class="columns"><i></i><span>Durak adı</span>Biniş <span style="text-align:center">İniş</span>Yük</div></div>
- <div class="list">${stops.map((s,i)=>`<button class="stop"><i>${s.stop_order}</i><span>${esc(label(s))}</span><b class="green">${s.last_recorded_at?s.total_boardings:'—'}</b><b class="orange">${s.last_recorded_at?s.total_alightings:'—'}</b><b>${s.last_recorded_at?s.cumulative_passenger_load:'—'}</b></button>`).join('')||'Durak kaydı yok'}</div>
+ <div class="list">${stops.map((s,i)=>`<button class="stop"><i>${s.stop_order}</i><span>${esc(label(s))}</span><b class="green">${s.trip_boardings??'—'}</b><b class="orange">${s.trip_alightings??'—'}</b><b>${s.cumulative_passenger_load??'—'}</b></button>`).join('')||'Durak kaydı yok'}</div>
  <div class="pad foot"><button class="primary" data-go="2">${icon(2)} Sefer planla</button></div></section>
  <div class="tools"><button aria-label="Yakınlaştır">${icon(10)}</button><button aria-label="Uzaklaştır">${icon(11)}</button><button aria-label="Hattı göster">${icon(12)}</button></div>
- <div class="legend">${icon(1)}<select aria-label="Haritadaki otobüs" id="vehicle">${options(fleet,b=>b.bus_id,b=>b.registration_number,bid)}</select>${last?'':fleet.length?'Sayım yok':'Sefer yok'}</div>`
+ <div class="legend">${icon(1)}<b>${esc(selected?.registration_number)}</b> · ${last?'Son sayım · '+selected.current_passengers+' yolcu':trip?'Sayım yok':'Sefer yok'}</div>`
  $('#route').onchange=e=>{rid=+e.target.value;bid=tid=null;load()}
- $('#vehicle').onchange=e=>{bid=+e.target.value;load()}
+ $('#departure').onchange=e=>{tid=+e.target.value;load()}
  map=L.map('map',{zoomAnimation:false,zoomControl:false,zoomSnap:.1})
  map.attributionControl.setPrefix(false)
  const points=stops.map(s=>s.latitude!=null&&s.longitude!=null?[+s.latitude,+s.longitude]:null)
@@ -110,8 +114,9 @@ async function load(next=page){
  const matching=t.filter(x=>x.route_id==rid)
  if(!page){
  if(!rid){main.innerHTML='<section>Hat kaydı yok</section>';return}
- if(!matching.some(x=>x.bus_id==bid))bid=(matching.find(t=>t.trip_status==='In Progress')||matching[0])?.bus_id
- const data=await api('/routes/'+rid+'/stop-flow'+(bid?'?bus_id='+bid:''))
+ const chosen=matching.find(t=>t.trip_id==tid)||matching.find(t=>t.trip_status==='In Progress')||matching.find(t=>t.trip_status==='Completed')||matching[0]
+ tid=chosen?.trip_id;bid=chosen?.bus_id
+ const data=await api('/routes/'+rid+'/stop-flow'+(tid?'?trip_id='+tid:''))
  if(token===seq)explorer(data.stops_flow,data.selected_bus,data.geometry)
  return
  }

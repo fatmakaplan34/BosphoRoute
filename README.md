@@ -23,3 +23,7 @@ Local container test: set PANEL_PASSWORD to a random ASCII value (at least 16 ch
 ## Future persistent Render setup
 
 Create the schema and import the demo once on an empty MySQL 8 server. Use render-persistent.yaml for the Python web service. Set the MySQL host, port, application username and password in Render. Add the database provider's CA certificate as the secret file mysql-ca.pem. The client verifies both the certificate and hostname. The generated PANEL_PASSWORD is available in Render's environment settings. Do not paste it into chat or commit it. Deployments never reset the database.
+
+## Checking passenger loads
+
+Run presentation.sql with a MySQL client on the Istanbul database. The first result identifies the server and schema. The remaining results show line totals, per-trip counts and ordered stops for the selected trip. SQL NULL corresponds to a dash in the UI. Change @line to inspect another route. The map requests /routes/{route_id}/stop-flow?trip_id=... and uses vw_trip_occupancy for the selected trip. Route totals continue to include every measured trip. Run python test_flow.py with httpx installed and the local database environment configured to compare every trip with live-occupancy.

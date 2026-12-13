@@ -135,7 +135,8 @@ def road_geometry(route, stops):
 
 
 @app.get("/routes/{route_id}/stop-flow")
-def get_route_stop_flow(route_id: int, bus_id: Optional[int] = Query(default=None)):
+def get_route_stop_flow(route_id: int, bus_id: Optional[int] = Query(default=None),
+                        trip_id: Optional[int] = Query(default=None)):
     with db_cursor() as (_, cur):
         cur.execute("SELECT route_id, route_number, route_name FROM BusRoutes WHERE route_id = %s", (route_id,))
         route = cur.fetchone()
@@ -172,72 +173,46 @@ def get_route_stop_flow(route_id: int, bus_id: Optional[int] = Query(default=Non
         )
         stops = cur.fetchall()
 
-        running_load = 0
-        for s in stops:
-            running_load += int(s["net_stop_change"] or 0)
-            s["cumulative_passenger_load"] = running_load
-
+        # Route totals above include all trips. Only a measured stop on the
+        # selected trip can have a trip load, including a measured zero.
         selected_bus_info = None
-        if bus_id is not None:
-            cur.execute(
-                """
-                SELECT bus_id, registration_number, capacity, bus_type, status
-                FROM Buses
-                WHERE bus_id = %s
-                """,
-                (bus_id,),
+        counts = {}
+        if trip_id is not None or bus_id is not None:
+            cur.execute("""
+                SELECT t.trip_id, b.bus_id, b.registration_number, b.capacity,
+                       b.bus_type, b.status
+                FROM Trips t JOIN Buses b ON t.bus_id = b.bus_id
+                WHERE t.route_id = %s AND (%s IS NULL OR t.trip_id = %s)
+                  AND (%s IS NULL OR t.bus_id = %s)
+                ORDER BY (t.trip_status = 'In Progress') DESC,
+                         EXISTS (SELECT 1 FROM PassengerCounts c WHERE c.trip_id=t.trip_id) DESC,
+                         t.departure_time DESC, t.trip_id DESC LIMIT 1
+            """, (route_id, trip_id, trip_id, bus_id, bus_id))
+            selected_bus_info = cur.fetchone()
+            if not selected_bus_info and trip_id is not None:
+                raise HTTPException(404, "Sefer bu hat veya otobüsle eşleşmiyor.")
+        if selected_bus_info:
+            cur.execute("""
+                SELECT stop_order, boarding_count, alighting_count,
+                       passengers_on_board, occupancy_percentage
+                FROM vw_trip_occupancy WHERE trip_id = %s AND route_id = %s
+                ORDER BY stop_order
+            """, (selected_bus_info["trip_id"], route_id))
+            counts = {row["stop_order"]: row for row in cur.fetchall()}
+            last = next((s for s in reversed(stops) if s["stop_order"] in counts), {})
+            current = counts.get(last.get("stop_order"), {})
+            selected_bus_info.update(
+                current_passengers=current.get("passengers_on_board"),
+                occupancy_percentage=current.get("occupancy_percentage"),
+                latitude=last.get("latitude"), longitude=last.get("longitude"),
+                location_label=last.get("stop_name"),
+                location_source="Son sayım durağı" if last else "Sayım yok",
             )
-            bus_row = cur.fetchone()
-            if bus_row:
-                cur.execute(
-                    """
-                    SELECT
-                        COALESCE(SUM(pc.boarding_count - pc.alighting_count), 0) AS net_pax
-                    FROM Trips t
-                    LEFT JOIN PassengerCounts pc ON pc.trip_id = t.trip_id
-                    WHERE t.bus_id = %s AND t.route_id = %s
-                    """,
-                    (bus_id, route_id),
-                )
-                pax_row = cur.fetchone() or {}
-                current_pax = int(pax_row.get("net_pax") or 0)
-                cap = int(bus_row["capacity"] or 1)
-                occ_pct = round((current_pax / cap) * 100, 2)
-
-                cur.execute(
-                    """
-                    SELECT bs.stop_name, bs.latitude, bs.longitude
-                    FROM PassengerCounts pc
-                    JOIN Trips t ON t.trip_id = pc.trip_id
-                    JOIN RouteStops rs ON rs.route_stop_id = pc.route_stop_id
-                    JOIN BusStops bs ON bs.stop_id = rs.stop_id
-                    WHERE t.bus_id = %s AND t.route_id = %s
-                      AND bs.latitude IS NOT NULL AND bs.longitude IS NOT NULL
-                    ORDER BY pc.recorded_at DESC, pc.count_id DESC
-                    LIMIT 1
-                    """,
-                    (bus_id, route_id),
-                )
-                last_stop = cur.fetchone()
-
-                lat = last_stop["latitude"] if last_stop else None
-                lng = last_stop["longitude"] if last_stop else None
-                loc_label = last_stop["stop_name"] if last_stop else None
-                loc_source = "Son sayim duragi (DB)" if last_stop else "Sayim kaydi yok"
-
-                selected_bus_info = {
-                    "bus_id": bus_row["bus_id"],
-                    "registration_number": bus_row["registration_number"],
-                    "capacity": cap,
-                    "bus_type": bus_row["bus_type"],
-                    "status": bus_row["status"],
-                    "current_passengers": current_pax,
-                    "occupancy_percentage": occ_pct,
-                    "latitude": lat,
-                    "longitude": lng,
-                    "location_label": loc_label,
-                    "location_source": loc_source,
-                }
+        for stop in stops:
+            count = counts.get(stop["stop_order"], {})
+            stop.update(trip_boardings=count.get("boarding_count"),
+                        trip_alightings=count.get("alighting_count"),
+                        cumulative_passenger_load=count.get("passengers_on_board"))
 
     return {"route": route, "stops_flow": stops, "selected_bus": selected_bus_info, "geometry": road_geometry(route, stops)}
 

@@ -186,3 +186,8 @@ form :focus-visible,td select:focus-visible{outline:3px solid #007aff44}
  form[data-url="/demand/snapshot"] select[name=time_period]{font-size:14px;padding-left:8px;padding-right:24px;background-position:right 6px center}
 }
 @media(max-width:375px){form[data-url="/demand/snapshot"]{grid-template-columns:minmax(0,1fr)}}
+.panel .stats{grid-template-columns:1fr 1fr;margin:6px 0 14px}
+.panel .metric{flex-direction:row;align-items:center;justify-content:space-between;padding:8px 10px}
+#departure{margin-top:6px;font-size:14px}
+.legend{min-height:38px}
+@media(max-width:760px){.panel .stats{margin-bottom:8px}.panel .metric{padding:4px 9px}.legend{min-height:32px}}
