@@ -15,13 +15,13 @@ FastAPI and MySQL 8.4 operations panel for Istanbul buses.
 
 ## Local setup with MySQL Workbench
 
-Use MySQL 8.4, Python 3.11 and a clean instance. Run the first two scripts once, in order, as a database administrator in MySQL Workbench. Execute the entire files so the delimiter changes take effect. The first script creates bosphoroute_istanbul. The second populates it. Run 03_business_queries.sql as often as needed. Q8 shows active trips after the simulation starts.
+Use MySQL 8.4, Python 3.11 and a clean instance. Run the first two scripts once, in order, as a database administrator in MySQL Workbench. Execute the entire files so the delimiter changes take effect. The first script creates bosphoroute. The second populates it. Run 03_business_queries.sql as often as needed. Q8 shows active trips after the simulation starts.
 
 For the local app create an account on the same server. Replace the example password with your own before executing.
 
 ```sql
 CREATE USER 'panel'@'localhost' IDENTIFIED BY 'replace-with-your-own-local-password';
-GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE ON bosphoroute_istanbul.* TO 'panel'@'localhost';
+GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE ON bosphoroute.* TO 'panel'@'localhost';
 ```
 
 From the repository root in Bash or zsh, adjust DB_PORT to your MySQL port. Enter the account password when prompted.
@@ -30,7 +30,7 @@ From the repository root in Bash or zsh, adjust DB_PORT to your MySQL port. Ente
 python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r app/requirements.txt
-export DB_HOST=127.0.0.1 DB_PORT=3306 DB_NAME=bosphoroute_istanbul DB_USER=panel
+export DB_HOST=127.0.0.1 DB_PORT=3306 DB_NAME=bosphoroute DB_USER=panel
 read -rs DB_PASSWORD
 export DB_PASSWORD
 python -m uvicorn main:app --app-dir app --host 127.0.0.1 --port 8091

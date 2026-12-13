@@ -1,5 +1,5 @@
 -- Change only the route number to inspect a different line.
-USE bosphoroute_istanbul;
+USE bosphoroute;
 SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 SET @line = '59R';
 SELECT DATABASE() AS veritabani, VERSION() AS mysql_surumu;

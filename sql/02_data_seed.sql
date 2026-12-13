@@ -1,4 +1,4 @@
-USE bosphoroute_istanbul;
+USE bosphoroute;
 -- https://iett.istanbul/tr/RouteStation/GetRoutePinV2?q=15F_G_D2934
 INSERT INTO BusRoutes VALUES ('1','15F','Akbaba Caddesi – Kadıköy','Akbaba Caddesi','Kadıköy','Active','2');
 INSERT INTO BusStops VALUES ('1','Akbaba Caddesi','41.150133000578','29.091248999991','Beykoz');
@@ -2274,7 +2274,7 @@ INSERT INTO BusAllocations(bus_id,source_route_id,destination_route_id,effective
 
 -- Synthetic backfill for the 36 original Istanbul demo vehicles only.
 -- Runs after the base records above. Use the same write procedures as FastAPI.
-USE bosphoroute_istanbul;
+USE bosphoroute;
 DELIMITER $$
 CREATE PROCEDURE seed_fleet_history_202612()
 BEGIN

@@ -2,7 +2,7 @@
 set -euo pipefail
 cd /app
 : "${PANEL_PASSWORD:?Set PANEL_PASSWORD to a random ASCII secret of at least 16 characters}"
-export DB_NAME=bosphoroute_istanbul DB_USER=panel
+export DB_NAME=bosphoroute DB_USER=panel
 export DB_PASSWORD=$(python3.11 -c 'import secrets;print(secrets.token_hex(24))')
 work=$(mktemp -d /tmp/bospho.XXXXXXXX)
 export DB_SOCKET="$work/mysql.sock" PUBLIC_DEMO=1
@@ -27,7 +27,7 @@ done
 "${client[@]}" < sql/02_data_seed.sql >/dev/null
 "${client[@]}" <<SQL
 CREATE USER 'panel'@'localhost' IDENTIFIED BY '$DB_PASSWORD';
-GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE ON bosphoroute_istanbul.* TO 'panel'@'localhost';
+GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE ON bosphoroute.* TO 'panel'@'localhost';
 ALTER USER 'root'@'localhost' ACCOUNT LOCK;
 SQL
 python3.11 -m uvicorn server:app --host 0.0.0.0 --port "${PORT:-10000}" --limit-concurrency 20 &

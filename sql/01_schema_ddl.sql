@@ -1,9 +1,9 @@
 -- BosphoRoute | Run once on a clean MySQL 8.4 instance.
-CREATE DATABASE bosphoroute_istanbul
+CREATE DATABASE bosphoroute
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
-USE bosphoroute_istanbul;
+USE bosphoroute;
 
 
 

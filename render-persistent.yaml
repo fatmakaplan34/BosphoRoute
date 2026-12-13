@@ -17,7 +17,7 @@ services:
       - key: DB_PORT
         sync: false
       - key: DB_NAME
-        value: bosphoroute_istanbul
+        value: bosphoroute
       - key: DB_USER
         sync: false
       - key: DB_PASSWORD

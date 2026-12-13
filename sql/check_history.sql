@@ -1,4 +1,4 @@
-USE bosphoroute_istanbul;
+USE bosphoroute;
 SELECT COUNT(*) AS buses, MIN(trips) AS min_trips, MAX(trips) AS max_trips FROM
  (SELECT b.bus_id,COUNT(DISTINCT p.trip_id) trips FROM Buses b
  LEFT JOIN Trips t ON t.bus_id=b.bus_id AND t.trip_status='Completed'

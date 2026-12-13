@@ -1,4 +1,4 @@
-USE bosphoroute_istanbul;
+USE bosphoroute;
 SELECT DATABASE(), VERSION();
 SELECT (SELECT COUNT(*) FROM BusRoutes) AS routes,
  (SELECT COUNT(*) FROM BusStops) AS stops,

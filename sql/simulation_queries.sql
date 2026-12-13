@@ -1,5 +1,5 @@
 -- Run while the demo is playing. Repeat after pause to see the same counts.
-USE bosphoroute_istanbul;
+USE bosphoroute;
 SELECT phase, sim_time, speed FROM SimulationClock;
 SELECT r.route_number AS hat, b.registration_number AS plaka, t.trip_id,
        COUNT(p.count_id) AS sayim, MAX(p.recorded_at) AS son_sayim,
