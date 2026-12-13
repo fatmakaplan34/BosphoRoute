@@ -173,11 +173,9 @@ function explorer(stops,selected,geometry,completed){
  controls[0].onclick=()=>zoomStep(map,.75)
  controls[1].onclick=()=>zoomStep(map,-.75)
  controls[2].onclick=()=>fit()
+ let journey
  if(geometry){
-  const road=geometry.coordinates.map(segment=>segment.map(([lon,lat])=>[lat,lon]))
-  for(const [color,weight] of [['#ffffff',11],['#0056d8',8],['#1485ff',5]]){
-   L.polyline(road,{color,weight,interactive:false,smoothFactor:.15,className:'route-ink'}).addTo(overlays)
-  }
+  journey=new Journey(geometry.coordinates).addTo(overlays)
  }else{
   $('.route').insertAdjacentHTML('afterend','<small>Yol verisi yok</small>')
  }
@@ -186,7 +184,8 @@ function explorer(stops,selected,geometry,completed){
  const s=stops[i]
  if(!pt){rows[i].disabled=true;return}
  const end=i===0||i===points.length-1
- const marker=L.circleMarker(pt,{radius:end?8:4.5,color:'#0065e9',weight:3,fillColor:'white',fillOpacity:1,className:'stop-dot'}).addTo(overlays)
+ const size=end?19:12
+ const marker=L.marker(pt,{title:label(s),icon:L.divIcon({className:'stop-dot',iconSize:[size,size]})}).addTo(overlays)
  const focus=()=>{rows.forEach(x=>x.classList.remove('current'));rows[i].classList.add('current');rows[i].scrollIntoView({block:'nearest',behavior:'smooth'})}
  marker.on('click',focus)
  rows[i].onclick=()=>{
@@ -223,15 +222,25 @@ function explorer(stops,selected,geometry,completed){
    row.classList.toggle('latest',!!name&&s===values[values.length-1])
   })
   $('.legend').innerHTML=icon(1)+'<b>'+esc(bus?.registration_number)+'</b> · '+(name?'Son sayım · '+bus.current_passengers+' yolcu':current?'Sayım yok':'Sefer yok')
-  if(!name){if(pin)overlays.removeLayer(pin);pin=null;return}
-  const pt=[+bus.latitude,+bus.longitude]
-  const tip='<small>Son sayım durağı</small><br>'+esc(label({stop_name:name}))
-  if(!pin){
-   pin=L.marker(pt,{icon:L.divIcon({className:'pin',html:icon(1),iconSize:[38,38]})}).addTo(overlays)
-   pin.bindTooltip(tip,{permanent:true,direction:'top',offset:[0,-19],className:'dark'}).bindPopup(esc(name))
-  }else{
-   pin.setLatLng(pt).setTooltipContent(tip).setPopupContent(esc(name))
+  const simulated=sim.trips.find(t=>t.trip_id===tid)
+  if(!name){
+   if(pin)overlays.removeLayer(pin)
+   pin=null
+   journey?.sync(simulated,sim,null)
+   return
   }
+  const pt=[+bus.latitude,+bus.longitude]
+  const moving=journey&&simulated?.stop_times
+  const tip=moving?'Simülasyon · '+esc(bus.registration_number):'<small>Son sayım durağı</small><br>'+esc(label({stop_name:name}))
+  const popup='Son sayım · '+esc(name)
+  if(!pin){
+   pin=L.marker(pt,{zIndexOffset:2000,icon:L.divIcon({className:'pin',html:icon(1),iconSize:[38,38]})}).addTo(overlays)
+   pin.bindTooltip(tip,{permanent:true,direction:'top',offset:[0,-19],className:'dark'}).bindPopup(popup)
+  }else{
+   if(!moving)pin.setLatLng(pt)
+   pin.setTooltipContent(tip).setPopupContent(popup)
+  }
+  journey?.sync(simulated,sim,pin)
  }
  refreshMap({selected_bus:selected,stops_flow:stops,completed})
 }
@@ -487,6 +496,7 @@ async function synchronize(action){
  try{
   const result=await api('/simulation',action?{action,speed}:undefined)
   if(id!==requestId)return
+  result.received=performance.now()
   sim=result
   showClock()
   if(!trips||old.generation!==sim.generation){

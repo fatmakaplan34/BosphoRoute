@@ -166,7 +166,9 @@ def change(command=None):
 
 def status():
     with db_cursor() as (_,cur):
-        cur.execute("SELECT phase,sim_time,speed,generation FROM SimulationClock WHERE id=1")
+        cur.execute("""SELECT phase,sim_time,speed,generation,
+            IF(phase='running',GREATEST(0,TIMESTAMPDIFF(MICROSECOND,anchor_utc,UTC_TIMESTAMP(6))),0)
+            AS tick_age_us FROM SimulationClock WHERE id=1""")
         result=cur.fetchone()
         cur.execute("""SELECT t.route_id,t.trip_id,t.trip_status,COUNT(p.count_id) AS readings,
             MAX(rs.stop_order) AS last_stop_order,
@@ -183,7 +185,16 @@ def status():
             cur.execute("""SELECT rs.route_id,rs.stop_order,bs.stop_name FROM RouteStops rs
                            JOIN BusStops bs USING(stop_id)""")
             names={(r['route_id'],r['stop_order']): r['stop_name'] for r in cur.fetchall()}
+            # Send only timing data for moving vehicles, never future passenger counts.
+            cur.execute("""SELECT e.trip_id,e.due_at FROM SimulationEvents e
+                           JOIN Trips t USING(trip_id) JOIN RouteStops rs USING(route_stop_id)
+                           WHERE t.trip_status='In Progress' ORDER BY e.trip_id,rs.stop_order""")
+            schedules = {}
+            for event in cur.fetchall():
+                schedules.setdefault(event['trip_id'], []).append(event['due_at'])
             for row in result['trips']:
+                if row['trip_id'] in schedules:
+                    row['stop_times'] = schedules[row['trip_id']]
                 row['last_stop']=names.get((row['route_id'],row['last_stop_order']))
         return result
 

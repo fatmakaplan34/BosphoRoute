@@ -273,9 +273,9 @@ select[aria-expanded=true],.route:has([aria-expanded=true]){outline:3px solid #0
 .bones.bars i:nth-child(4){width:56%}.bones.bars i:nth-child(5){width:46%}
 .panel[aria-busy] .list{opacity:.56;pointer-events:none}
 .list{transition:opacity .22s}
-.route-ink{animation:inkIn .55s ease-out both}
-.stop-dot{animation:inkIn .42s ease-out both}
+.journey{position:absolute;top:0;left:0;pointer-events:none}
+.stop-dot{background:white;border:3px solid #0065e9;border-radius:50%;box-sizing:border-box;animation:inkIn .42s ease-out both}
 @keyframes inkIn{from{opacity:0}to{opacity:1}}
 @keyframes shimmer{from{background-position:100% 0}to{background-position:-70% 0}}
 @media(max-width:760px){.map-loading{padding:48dvh 0 0}.map-loading section{width:100%;height:52dvh}.bones.fields{grid-template-columns:1fr}}
-@media(prefers-reduced-motion:reduce){.bones i,.route-ink,.stop-dot,.apple-menu,.apple-calendar{animation:none}}
+@media(prefers-reduced-motion:reduce){.bones i,.stop-dot,.apple-menu,.apple-calendar{animation:none}}
