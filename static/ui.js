@@ -1,0 +1,198 @@
+const $=s=>document.querySelector(s), main=$('main')
+const paths=[
+'M8 5h9a4 4 0 0 1 0 8H7a3 3 0 0 0 0 6h9 M8 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0 M22 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+'M4 17V6Q4 3 8 3H16Q20 3 20 6V17Q20 20 17 20H7Q4 20 4 17M4 13H20M4 7H20M7 16h1m8 0h1M7 20v2m10-2v2',
+'M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M9 15l2 2 4-4',
+'M15 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M3 21q0-7 8-7t8 7M18 4q5 3 0 6m1 4q3 1 3 6',
+'M4 20V10h3v10zM11 20V3h3v17zM18 20V7h3v13z',
+'M3 7h17l-4-4m5 14H4l4 4','M20 10a8 8 0 1 0 0 5M20 4v6h-6','M6 9l6 6 6-6','M12 20V4m-7 7 7-7 7 7','M12 4v16m-7-7 7 7 7-7','M5 12h14M12 5v14','M5 12h14','M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6']
+const icon=i=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[i]+'"/></svg>'
+const pages=['Hat ve duraklar','Filo','Sefer planlama','Yolcu sayımı','Talep ve analiz','Otobüs tahsisi']
+const short=['Hatlar','Filo','Seferler','Sayım','Analiz','Tahsis']
+const mobile=matchMedia('(max-width:760px)')
+function nav(){
+ $('nav').innerHTML=pages.map((x,i)=>`<button data-go="${i}" class="${page===i?'chosen':''}">${icon(i)}${mobile.matches?short[i]:x}</button>`).join('')
+}
+$('#logo').innerHTML=icon(1)
+$('#refresh').innerHTML=icon(6)
+const clock=()=>$('time').textContent=new Date().toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Istanbul'})
+clock();setInterval(clock,10000)
+const esc=v=>String(v??'—').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const fmt=v=>v?v.slice(0,16).replace('T',' '):'—'
+const pct=v=>v==null?'Sayım yok':'%'+Number(v).toLocaleString('tr-TR')
+const status=['Active','Maintenance','Inactive','Unknown']
+const periods={AM_PEAK:'Sabah · 06–10',MIDDAY:'Öğlen · 10–16',PM_PEAK:'Akşam · 16–20',NIGHT:'Gece · 20–24'}
+let page=0,seq=0,rid,bid,tid,map,routes,buses,trips,timer
+const route=id=>routes.find(r=>r.route_id==id)
+const plate=id=>buses.find(b=>b.bus_id==id)?.registration_number
+const code=id=>esc(route(id)?.route_number)
+const options=(rows,key,title,val)=>rows.map(r=>`<option value="${esc(key(r))}" ${key(r)==val?'selected':''}>${esc(title(r))}</option>`).join('')||'<option value="">Kayıt yok</option>'
+const choose=(name,label,opts)=>`<label>${label}<select required name="${name}">${opts}</select></label>`
+const enums=(name,label,list)=>choose(name,label,options(list,x=>x,x=>x))
+const routeOpts=id=>options(routes,r=>r.route_id,r=>r.route_number+' · '+r.route_name,id)
+const line=()=>choose('route_id','Hat',routeOpts(rid))
+const bus=()=>choose('bus_id','Otobüs',options(buses,b=>b.bus_id,b=>b.registration_number+' · '+b.bus_type,bid))
+const input=(name,label,type='datetime-local',min=0,val='')=>`<label>${label}<input required name="${name}" type="${type}" value="${esc(val)}" ${type==='number'?'min='+min:''}></label>`
+const form=(url,label,fields)=>`<section><form data-url="/${url}">${fields}<button class="primary">${label}</button><output role="alert"></output></form></section>`
+const stats=rows=>'<div class="stats">'+rows.map(([k,v])=>`<div class="metric"><span>${k}</span><b>${esc(v)}</b></div>`).join('')+'</div>'
+const tag=v=>'<span class="tag">'+esc(v)+'</span>'
+const table=(title,headers,rows)=>`<section><h2>${title}</h2>${rows.length?'<div class="scroll"><table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map((c,i)=>'<td data-title="'+headers[i]+'">'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p>Kayıt yok</p>'}</section>`
+async function api(url,data,method='POST'){
+ const res=await fetch(url,data?{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})
+ const json=await res.json().catch(()=>null)
+ if(!res.ok||json===null){
+ const d=json?.detail
+ throw Error(Array.isArray(d)?d.map(x=>x.msg).join(', '):d||'Sunucu yanıt vermedi. MySQL bağlantısını kontrol edin.')
+ }
+ return json
+}
+function notify(msg){clearTimeout(timer);$('#toast').textContent=msg;timer=setTimeout(()=>$('#toast').textContent='',4000)}
+const flow=id=>api('/routes/'+id+'/stop-flow')
+function explorer(stops,selected,geometry){
+ const r=route(rid), measured=stops.filter(s=>s.last_recorded_at)
+ const total=k=>measured.length?measured.reduce((n,s)=>n+Number(s[k]),0):'—'
+ const label=s=>s.stop_name.toLocaleLowerCase('tr').replace(/(^|[ -])\p{L}/gu,c=>c.toLocaleUpperCase('tr'))
+ const last=selected?.location_label
+ const fleet=buses.filter(b=>trips.some(t=>t.route_id==rid&&t.bus_id===b.bus_id))
+ main.innerHTML=`<div id="map"></div><section class="panel"><div class="pad">
+ <h1>Hat ve duraklar</h1>
+ <div class="route"><b class="badge">${code(rid)}</b><span>${esc(r.route_name.replace(r.route_number, "").trim()||r.route_name)}</span>${icon(7)}<select aria-label="Hat seç" id="route">${routeOpts(rid)}</select></div>
+ ${stats([[icon(8)+' Biniş',total('total_boardings')],[icon(9)+' İniş',total('total_alightings')],[icon(3)+' Net yük',total('net_stop_change')]])}
+ <div class="flex"><b>Duraklar · ${stops.length}</b><small>Tüm seferler</small></div>
+ <div class="columns"><i></i><span>Durak adı</span>Biniş <span style="text-align:center">İniş</span>Yük</div></div>
+ <div class="list">${stops.map((s,i)=>`<button class="stop"><i>${s.stop_order}</i><span>${esc(label(s))}</span><b class="green">${s.last_recorded_at?s.total_boardings:'—'}</b><b class="orange">${s.last_recorded_at?s.total_alightings:'—'}</b><b>${s.last_recorded_at?s.cumulative_passenger_load:'—'}</b></button>`).join('')||'Durak kaydı yok'}</div>
+ <div class="pad foot"><button class="primary" data-go="2">${icon(2)} Sefer planla</button></div></section>
+ <div class="tools"><button aria-label="Yakınlaştır">${icon(10)}</button><button aria-label="Uzaklaştır">${icon(11)}</button><button aria-label="Hattı göster">${icon(12)}</button></div>
+ <div class="legend">${icon(1)}<select aria-label="Haritadaki otobüs" id="vehicle">${options(fleet,b=>b.bus_id,b=>b.registration_number,bid)}</select>${last?'':fleet.length?'Sayım yok':'Sefer yok'}</div>`
+ $('#route').onchange=e=>{rid=+e.target.value;bid=tid=null;load()}
+ $('#vehicle').onchange=e=>{bid=+e.target.value;load()}
+ map=L.map('map',{zoomAnimation:false,zoomControl:false,zoomSnap:.1})
+ map.attributionControl.setPrefix(false)
+ const points=stops.map(s=>s.latitude!=null&&s.longitude!=null?[+s.latitude,+s.longitude]:null)
+ const valid=points.filter(Boolean)
+ if(!valid.length){map.setView([41.04,29],11);baseMap(map);notify('Harita için koordinat yok');return}
+ const fit=()=>map.fitBounds(valid,{paddingTopLeft:mobile.matches?[35,95]:[475,155],paddingBottomRight:mobile.matches?[62,86]:[120,110],maxZoom:16})
+ fit()
+ baseMap(map)
+ const controls=document.querySelectorAll('.tools button')
+ controls[0].onclick=()=>map.zoomIn();controls[1].onclick=()=>map.zoomOut();controls[2].onclick=fit
+ if(geometry){
+  const road=geometry.coordinates.map(segment=>segment.map(([lon,lat])=>[lat,lon]))
+  for(const [color,weight] of [['#ffffff',11],['#0056d8',8],['#1485ff',5]]){
+   L.polyline(road,{color,weight,interactive:false,smoothFactor:.15}).addTo(map)
+  }
+ }else{
+  $('.route').insertAdjacentHTML('afterend','<small>Yol verisi yok</small>')
+ }
+ const rows=document.querySelectorAll('.stop')
+ points.forEach((pt,i)=>{
+ const s=stops[i]
+ if(!pt){rows[i].disabled=true;return}
+ const end=i===0||i===points.length-1
+ const marker=L.circleMarker(pt,{radius:end?8:4.5,color:'#0065e9',weight:3,fillColor:'white',fillOpacity:1}).addTo(map)
+ const focus=()=>{rows.forEach(x=>x.classList.remove('current'));rows[i].classList.add('current');rows[i].scrollIntoView({block:'nearest',behavior:'smooth'})}
+ marker.on('click',focus)
+ rows[i].onclick=()=>{focus();map.setView(pt,Math.max(map.getZoom(),15),{animate:false});map.panBy(mobile.matches?[0,-25]:[-185,0]);marker.openTooltip()}
+ marker.bindTooltip(esc(label(s)),{permanent:end,direction:end?(i||mobile.matches?'right':'left'):'auto',offset:[i||mobile.matches?10:-10,0]})
+ })
+ if(last)L.marker([+selected.latitude,+selected.longitude],{icon:L.divIcon({className:'pin',html:icon(1),iconSize:[38,38]})}).addTo(map).bindTooltip('<small>Son sayım durağı</small><br>'+esc(label({stop_name:last})),{permanent:true,direction:'top',offset:[0,-19],className:'dark'}).bindPopup(esc(last)+'<br>Son sayım durağı')
+}
+async function load(next=page){
+ page=next;nav()
+ const token=++seq
+ map?.remove();map=null
+ main.innerHTML='<section role="status">Yükleniyor…</section>'
+ try{
+ const [r,b,t]=await Promise.all(['/routes','/buses','/trips'].map(url=>api(url)))
+ if(token!==seq)return
+ routes=r;buses=b;trips=t
+ rid=route(rid)?.route_id??routes[0]?.route_id
+ const matching=t.filter(x=>x.route_id==rid)
+ if(!page){
+ if(!rid){main.innerHTML='<section>Hat kaydı yok</section>';return}
+ if(!matching.some(x=>x.bus_id==bid))bid=(matching.find(t=>t.trip_status==='In Progress')||matching[0])?.bus_id
+ const data=await api('/routes/'+rid+'/stop-flow'+(bid?'?bus_id='+bid:''))
+ if(token===seq)explorer(data.stops_flow,data.selected_bus,data.geometry)
+ return
+ }
+ let html='<h1>'+pages[page]+'</h1>'
+ if(page===1){
+ const {fleet}=await api('/measurements')
+ html+=form('buses','Otobüs ekle',input('registration_number','Plaka','text')+input('bus_type','Araç tipi','text')+input('capacity','Kapasite','number',1)+enums('status','Durum',status))
+ html+=table('Araçlar',['Plaka','Tip','Kapasite','Son sefer ölçümü','Doluluk','Durum',''],b.map(x=>{
+ const m=fleet.find(y=>y.bus_id===x.bus_id)
+ return [esc(x.registration_number),esc(x.bus_type),x.capacity,fmt(m?.measured_at),pct(m?.percentage),`<select aria-label="Durum ${esc(x.registration_number)}">${options(status,s=>s,s=>s,x.status)}</select>`,`<button data-bus="${x.bus_id}">Güncelle</button><output></output>`]
+ }))
+ }
+ if(page===2){
+ html+=form('trips','Sefer oluştur',line()+bus()+input('departure_time','Kalkış')+input('arrival_time','Varış')+enums('trip_status','Durum',['Scheduled','In Progress','Completed','Cancelled','Unknown']))
+ html+=table('Sefer çizelgesi',['Hat','Otobüs','Kalkış','Varış','Durum',''],t.map(x=>[code(x.route_id),esc(plate(x.bus_id)),fmt(x.departure_time),fmt(x.arrival_time),tag(x.trip_status),`<button data-trip="${x.trip_id}">Yolcu sayımı</button>`]))
+ }
+ if(page===3){
+ const trip=t.find(x=>x.trip_id==tid)||matching.find(x=>x.bus_id==bid)||matching[0]||t[0]
+ if(!trip){main.innerHTML=html+'<section>Sefer yok. Önce bir sefer oluşturun.</section>';return}
+ const [f,o]=await Promise.all([flow(trip.route_id),api('/trips/'+trip.trip_id+'/live-occupancy')])
+ if(token!==seq)return
+ tid=trip.trip_id;rid=trip.route_id;bid=trip.bus_id
+ const measured=o.window_reference_time
+ const nextTime=measured?new Date(Date.parse(measured.replace(' ','T')+'Z')+120000).toISOString().slice(0,16):trip.departure_time.slice(0,16)
+ const pending=f.stops_flow.filter(s=>s.stop_order>(o.last_stop_order||0))
+ const sel=choose('trip_id','Sefer',options(t,x=>x.trip_id,x=>route(x.route_id).route_number+' · '+plate(x.bus_id)+' · '+fmt(x.departure_time),tid))
+ html+=form('passenger-counts','Sayımı kaydet',sel+choose('route_stop_id','Durak',pending.length?options(pending,x=>x.route_stop_id,x=>x.stop_order+' · '+x.stop_name):'<option value="">Durak kalmadı</option>')+input('boarding_count','Biniş','number')+input('alighting_count','İniş','number')+input('recorded_at','Kayıt zamanı','datetime-local',0,nextTime))
+ html+=`<section><div class="flex"><b>${esc(o.bus_registration)}</b>${tag(trip.trip_status)}</div>${stats([['Araçtaki yolcu',measured?o.current_passengers:'—'],['Kapasite',o.bus_capacity],['Doluluk',pct(measured?o.occupancy_percentage:null)]])}${measured?'<progress max="100" value="'+o.occupancy_percentage+'"></progress><p>Son sayım · '+fmt(measured)+'</p>':''}<br><button data-go="5">Tahsis öner ${icon(5)}</button></section>`
+ }
+ if(page===4){
+ const [d,k,m,f]=await Promise.all([api('/demand'),api('/dashboard'),api('/measurements'),rid?flow(rid):null])
+ const a=k.kpis
+ const stopName=s=>esc(s.stop_name)+(f.stops_flow.some(other=>other.stop_name===s.stop_name&&other.stop_order!==s.stop_order)?' · '+s.stop_order+'. durak':'')
+ const ranked=f?.stops_flow.filter(s=>s.last_recorded_at).sort((a,b)=>b.total_boardings-a.total_boardings).slice(0,5)||[]
+ html+='<section>'+stats([['Hat',a.total_routes],['Otobüs',a.total_buses],['Sefer',a.total_trips],['Talep kaydı',a.demand_snapshots]])+'</section>'
+ html+=form('demand/snapshot','Talebi kaydet',line()+input('analysis_date','Tarih','date',0,matching[0]?.departure_time.slice(0,10)||'')+choose('time_period','Dönem',options(Object.keys(periods),x=>x,x=>periods[x])))
+ html+=`<section><div class="flex chartHead"><h2>${code(rid)} · En çok biniş yapılan duraklar</h2><span class="tag">Tepe doluluk · ${pct(m.routes.find(x=>x.route_id==rid)?.peak)}</span></div>${ranked.map(s=>`<div class="rank"><div class="flex">${stopName(s)}<b>${s.total_boardings}</b></div><progress max="${ranked[0].total_boardings||1}" value="${s.total_boardings}"></progress></div>`).join('')||'<p>Sayım yok</p>'}</section>`
+ html+=table('Talep kayıtları',['Hat','Tarih','Dönem','Toplam biniş','Ortalama doluluk'],d.filter(x=>x.route_id==rid).map(x=>[code(x.route_id),x.analysis_date,esc(periods[x.time_period]||x.time_period),x.average_occupancy==null?'Sayım yok':x.passenger_demand,pct(x.average_occupancy)]))
+ }
+ if(page===5){
+ const rows=await api('/allocations')
+ html+=form('allocations','Öneri oluştur',bus()+choose('source_route_id','Kaynak hat',routeOpts(rid))+choose('destination_route_id','Hedef hat',routeOpts(r.find(x=>x.route_id!=rid)?.route_id))+input('effective_from','Başlangıç')+input('effective_until','Bitiş'))
+
+ html+=table('Tahsisler',['Otobüs','Kaynak → Hedef','Başlangıç','Bitiş','Durum','İşlem'],rows.map(x=>[esc(plate(x.bus_id)),code(x.source_route_id)+' → '+code(x.destination_route_id),fmt(x.effective_from),fmt(x.effective_until),tag(x.allocation_status),x.allocation_status==='Proposed'?`<button data-approve="${x.allocation_id}" title="Çizelgeyi değiştirmeden rezervasyon oluştur">Onayla</button><output></output>`:x.allocation_status==='Approved'?'Rezervasyon':'—']))
+ }
+ if(token===seq)main.innerHTML=html
+ }catch(e){if(token===seq)main.innerHTML='<section role="alert">'+esc(e.message)+'<br><br><button data-go="'+page+'">Tekrar dene</button></section>'}
+}
+main.onchange=e=>{
+ if(e.target.name==='trip_id'){tid=+e.target.value;load()}
+ if(page===4&&e.target.name==='route_id'){rid=+e.target.value;load()}
+}
+async function save(button,url,data,method='POST'){
+ const output=button.parentElement.querySelector('output')
+ output.textContent='';button.disabled=true
+ const token=seq
+ try{
+ const result=await api(url,data,method)
+ notify(data.allocation_status==='Approved'?'Rezervasyon onaylandı':'Kayıt başarılı')
+ if(token!==seq)return
+ if(data.route_id)rid=+data.route_id
+ if(data.bus_id)bid=+data.bus_id
+ if(url==='/trips')tid=result.trip_id
+ await load()
+ }catch(e){output.textContent=e.message;button.disabled=false}
+}
+main.onsubmit=e=>{
+ e.preventDefault()
+ const f=e.target,data=Object.fromEntries(new FormData(f))
+ for(const el of f.elements)if(el.type==='datetime-local')data[el.name]=el.value.replace('T',' ')+':00'
+ save(f.querySelector('button'),f.dataset.url,data)
+}
+document.onclick=e=>{
+ const btn=e.target.closest('button')
+ if(!btn)return
+ const {go,trip,bus,approve}=btn.dataset
+ if(go!=null){window.scrollTo(0,0);load(+go)}
+ if(trip){tid=+trip;window.scrollTo(0,0);load(3)}
+ if(bus)save(btn,'/buses/'+bus,{status:btn.closest('tr').querySelector('select').value},'PATCH')
+ if(approve)save(btn,'/allocations/'+approve,{allocation_status:'Approved'},'PATCH')
+}
+$('#refresh').onclick=()=>load()
+mobile.onchange=()=>{nav();if(!page)load()}
+load()

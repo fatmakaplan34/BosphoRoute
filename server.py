@@ -1,0 +1,43 @@
+"""Deployment entry point. Keep the full API behind authentication."""
+import os
+import secrets
+from fastapi import Request
+from fastapi.responses import Response
+from fastapi.security import HTTPBasic
+from main import app
+from db import db_cursor
+
+password = os.environ["PANEL_PASSWORD"].encode()
+if len(password) < 16:
+    raise RuntimeError("PANEL_PASSWORD must contain at least 16 characters")
+basic = HTTPBasic(auto_error=False)
+
+
+@app.middleware("http")
+async def protect(request: Request, call_next):
+    if request.url.path == "/healthz" and request.method in ("GET", "HEAD"):
+        return await call_next(request)
+    try:
+        credentials = await basic(request)
+    except Exception:
+        credentials = None
+    if not (credentials and credentials.username == "operator"
+            and secrets.compare_digest(credentials.password.encode(), password)):
+        return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="BosphoRoute"'})
+    if request.method not in ("HEAD", "GET") and request.headers.get("sec-fetch-site") in ("cross-site", "same-site"):
+        return Response(status_code=403)
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Frame-Options"] = "DENY"
+    return response
+
+
+@app.api_route("/healthz", methods=["GET", "HEAD"], include_in_schema=False)
+def health():
+    try:
+        with db_cursor() as (_, cursor):
+            cursor.execute("SELECT route_id FROM BusRoutes LIMIT 1")
+            cursor.fetchone()
+    except Exception:
+        return Response(status_code=503)
+    return Response(status_code=200)
