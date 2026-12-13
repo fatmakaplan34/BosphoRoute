@@ -16,7 +16,7 @@ IETT GetRoutePinV2 provided route sections and stop coordinates. Source URLs are
 
 ## Temporary Render demo
 
-Use render.yaml as a Blueprint with the free Docker web service. Render generates PANEL_PASSWORD. Anyone with the URL can read the synthetic data. Creating and editing records requires the operator account. The MySQL 8.4 server uses a local Unix socket only. Every cold start, restart or redeployment creates a new temporary database and loads the Istanbul fixture. Do not enter personal or production data. No data is replicated to the development Mac.
+Use render.yaml as a Blueprint with the free Docker web service. Render generates PANEL_PASSWORD. Anyone with the URL can read the synthetic data. Share /ui with guests. Open /ui?operator=1 to enable the browser login prompt on the first write. Creating and editing records requires the operator account. The MySQL 8.4 server uses a local Unix socket only. Every cold start, restart or redeployment creates a new temporary database and loads the Istanbul fixture. Do not enter personal or production data. No data is replicated to the development Mac.
 
 Local container test: set PANEL_PASSWORD to a random ASCII value (at least 16 characters), build with `docker build -t bosphoroute .`, then run `docker run --rm -e PANEL_PASSWORD -p 127.0.0.1:10000:10000 bosphoroute`. Open http://127.0.0.1:10000/ui.
 

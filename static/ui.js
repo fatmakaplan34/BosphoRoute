@@ -41,7 +41,9 @@ const stats=rows=>'<div class="stats">'+rows.map(([k,v])=>`<div class="metric"><
 const tag=v=>'<span class="tag">'+esc(v)+'</span>'
 const table=(title,headers,rows)=>`<section><h2>${title}</h2>${rows.length?'<div class="scroll"><table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map((c,i)=>'<td data-title="'+headers[i]+'">'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p>No records</p>'}</section>`
 async function api(url,data,method='POST'){
- const res=await fetch(url,data?{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})
+ const headers={'Content-Type':'application/json'}
+ if(new URLSearchParams(location.search).get('operator')!=='1')headers['X-Panel-View']='guest'
+ const res=await fetch(url,data?{method,headers,body:JSON.stringify(data)}:{})
  const json=await res.json().catch(()=>null)
  if(res.status===401)throw Error('Operator sign-in required')
  if(!res.ok||json===null){

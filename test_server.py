@@ -10,6 +10,14 @@ with TestClient(app) as client:
     assert client.post("/buses", json={}).status_code == 401
     os.environ["PUBLIC_DEMO"] = "1"
     assert client.get("/ui").status_code == 200
+    for icon in ("/favicon.ico", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/panel-assets/bus.svg"):
+        for method in ("GET", "HEAD"):
+            response = client.request(method, icon)
+            assert response.status_code in (200, 204)
+            assert "www-authenticate" not in response.headers
+    for method, path in (("POST", "/simulation"), ("POST", "/buses"), ("PATCH", "/buses/1")):
+        response = client.request(method, path, headers={"X-Panel-View": "guest"}, json={})
+        assert response.status_code == 403 and "www-authenticate" not in response.headers
     assert client.get("/docs").status_code == 401
     assert client.post("/buses", json={}).status_code == 401
     assert client.patch("/buses/1", json={}).status_code == 401

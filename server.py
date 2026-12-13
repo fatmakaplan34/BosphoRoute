@@ -2,7 +2,7 @@
 import os
 import secrets
 from fastapi import Request
-from fastapi.responses import Response
+from fastapi.responses import Response, JSONResponse
 from fastapi.security import HTTPBasic
 from main import app
 from db import db_cursor
@@ -16,7 +16,13 @@ basic = HTTPBasic(auto_error=False)
 @app.middleware("http")
 async def protect(request: Request, call_next):
     path = request.url.path
-    preview = os.getenv("PUBLIC_DEMO") == "1" and (
+    public = os.getenv("PUBLIC_DEMO") == "1"
+    # Browsers request these automatically even without a link in the page.
+    if public and request.method in ("GET", "HEAD") and path in (
+        "/favicon.ico", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"
+    ):
+        return Response(status_code=204)
+    preview = public and (
         path in ("/", "/ui", "/routes", "/buses", "/trips", "/dashboard",
                  "/simulation", "/measurements", "/allocations", "/demand")
         or path.startswith(("/panel-assets/", "/routes/", "/trips/"))
@@ -29,6 +35,9 @@ async def protect(request: Request, call_next):
         credentials = None
     if not (credentials and credentials.username == "operator"
             and secrets.compare_digest(credentials.password.encode(), password)):
+        # Guest UI actions must not open the browser's Basic Auth dialog.
+        if public and request.headers.get("x-panel-view") == "guest":
+            return JSONResponse({"detail": "View only. Only an operator can make changes."}, status_code=403)
         return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="BosphoRoute"'})
     if request.method not in ("HEAD", "GET") and request.headers.get("sec-fetch-site") in ("cross-site", "same-site"):
         return Response(status_code=403)
