@@ -8,7 +8,15 @@ load_dotenv()
 
 
 def get_connection():
+    tls = {}
+    if os.getenv("DB_CA_FILE"):
+        tls = dict(ssl_ca=os.environ["DB_CA_FILE"], ssl_verify_cert=True,
+                   ssl_verify_identity=True)
+    elif os.getenv("RENDER"):
+        raise RuntimeError("Provide DB_CA_FILE for remote MySQL")
     return mysql.connector.connect(
+        **tls,
+        connection_timeout=8,
         host=os.getenv("DB_HOST", "localhost"),
         port=int(os.getenv("DB_PORT", "3306")),
         user=os.getenv("DB_USER", "root"),
