@@ -7,44 +7,46 @@ const paths=[
 'M4 20V10h3v10zM11 20V3h3v17zM18 20V7h3v13z',
 'M3 7h17l-4-4m5 14H4l4 4','M20 10a8 8 0 1 0 0 5M20 4v6h-6','M6 9l6 6 6-6','M12 20V4m-7 7 7-7 7 7','M12 4v16m-7-7 7 7 7-7','M5 12h14M12 5v14','M5 12h14','M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6']
 const icon=i=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[i]+'"/></svg>'
-const pages=['Hat ve duraklar','Filo','Sefer planlama','Yolcu sayımı','Talep ve analiz','Otobüs tahsisi']
-const short=['Hatlar','Filo','Seferler','Sayım','Analiz','Tahsis']
+const pages=['Routes & stops','Fleet','Trip planning','Passenger counts','Demand & analytics','Bus allocation']
+const short=['Routes','Fleet','Trips','Counts','Insights','Assign']
 const mobile=matchMedia('(max-width:760px)')
 function nav(){
  $('nav').innerHTML=pages.map((x,i)=>`<button data-go="${i}" class="${page===i?'chosen':''}">${icon(i)}${mobile.matches?short[i]:x}</button>`).join('')
 }
 $('#logo').innerHTML=icon(1)
 $('#refresh').innerHTML=icon(6)
-const clock=()=>$('time').textContent=new Date().toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Istanbul'})
+const clock=()=>$('time').textContent=new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Istanbul'})
 clock();setInterval(clock,10000)
 const esc=v=>String(v??'—').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const fmt=v=>v?v.slice(0,16).replace('T',' '):'—'
-const pct=v=>v==null?'Sayım yok':'%'+Number(v).toLocaleString('tr-TR')
+const pct=v=>v==null?'No count':Number(v).toLocaleString('en-GB')+'%'
 const status=['Active','Maintenance','Inactive','Unknown']
-const periods={AM_PEAK:'Sabah · 06–10',MIDDAY:'Öğlen · 10–16',PM_PEAK:'Akşam · 16–20',NIGHT:'Gece · 20–24'}
+const periods={AM_PEAK:'Morning · 06–10',MIDDAY:'Midday · 10–16',PM_PEAK:'Evening · 16–20',NIGHT:'Night · 20–24'}
 let historyRows=[]
 let page=0,seq=0,rid,bid,tid,map,routes,buses,trips,timer
 const route=id=>routes.find(r=>r.route_id==id)
 const plate=id=>buses.find(b=>b.bus_id==id)?.registration_number
 const code=id=>esc(route(id)?.route_number)
-const options=(rows,key,title,val)=>rows.map(r=>`<option value="${esc(key(r))}" ${key(r)==val?'selected':''}>${esc(title(r))}</option>`).join('')||'<option value="">Kayıt yok</option>'
+const options=(rows,key,title,val)=>rows.map(r=>`<option value="${esc(key(r))}" ${key(r)==val?'selected':''}>${esc(title(r))}</option>`).join('')||'<option value="">No records</option>'
 const choose=(name,label,opts)=>`<label>${label}<select required name="${name}">${opts}</select></label>`
 const enums=(name,label,list)=>choose(name,label,options(list,x=>x,x=>x))
 const routeOpts=id=>options(routes,r=>r.route_id,r=>r.route_number+' · '+r.route_name,id)
-const line=()=>choose('route_id','Hat',routeOpts(rid))
-const bus=()=>choose('bus_id','Otobüs',options(buses,b=>b.bus_id,b=>b.registration_number+' · '+b.bus_type,bid))
+const line=()=>choose('route_id','Route',routeOpts(rid))
+const busTypes=new Map([['Solo','Standard'],['Körüklü','Articulated'],['Midibüs','Midibus'],['Minibüs','Minibus'],['Çift katlı','Double-decker']])
+const busType=value=>busTypes.get(value)??value
+const bus=()=>choose('bus_id','Bus',options(buses,b=>b.bus_id,b=>b.registration_number+' · '+busType(b.bus_type),bid))
 const input=(name,label,type='datetime-local',min=0,val='')=>`<label>${label}<input required name="${name}" type="${type}" value="${esc(val)}" ${type==='number'?'min='+min:''}></label>`
-const form=(url,label,fields)=>`<section><form data-url="/${url}">${fields}<button class="primary">${label}</button><output role="alert"></output></form></section>`
+const form=(url,label,fields)=>`<section><form novalidate data-url="/${url}">${fields}<button class="primary">${label}</button><output role="alert"></output></form></section>`
 const stats=rows=>'<div class="stats">'+rows.map(([k,v])=>`<div class="metric"><span>${k}</span><b>${esc(v)}</b></div>`).join('')+'</div>'
 const tag=v=>'<span class="tag">'+esc(v)+'</span>'
-const table=(title,headers,rows)=>`<section><h2>${title}</h2>${rows.length?'<div class="scroll"><table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map((c,i)=>'<td data-title="'+headers[i]+'">'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p>Kayıt yok</p>'}</section>`
+const table=(title,headers,rows)=>`<section><h2>${title}</h2>${rows.length?'<div class="scroll"><table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map((c,i)=>'<td data-title="'+headers[i]+'">'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p>No records</p>'}</section>`
 async function api(url,data,method='POST'){
  const res=await fetch(url,data?{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})
  const json=await res.json().catch(()=>null)
- if(res.status===401)throw Error('Operatör girişi gerekli')
+ if(res.status===401)throw Error('Operator sign-in required')
  if(!res.ok||json===null){
  const d=json?.detail
- throw Error(Array.isArray(d)?d.map(x=>x.msg).join(', '):d||'Sunucu yanıt vermedi. MySQL bağlantısını kontrol edin.')
+ throw Error(Array.isArray(d)?d.map(x=>x.msg).join(', '):d||'Server unavailable. Check the MySQL connection.')
  }
  return json
 }
@@ -61,7 +63,7 @@ function skeleton(screen){
  const body=[title+blocks(1,'line')+blocks(2,'cards')+rows,
   title+forms+rows,title+forms+rows,title+forms+blocks(3,'cards'),
   title+charts+forms+blocks(5,'bars'),title+forms+rows][screen]
- return `<div class="skeleton ${screen===0?'map-loading':''}" role="status" aria-label="Veriler yükleniyor" aria-busy="true"><section>${body}</section></div>`
+ return `<div class="skeleton ${screen===0?'map-loading':''}" role="status" aria-label="Loading data" aria-busy="true"><section>${body}</section></div>`
 }
 function easeTo(view,center,zoom,duration){
  view.stop()
@@ -117,21 +119,21 @@ function explorer(stops,selected,geometry,completed){
  const label=s=>s.stop_name.toLocaleLowerCase('tr').replace(/(^|[ -])\p{L}/gu,c=>c.toLocaleUpperCase('tr'))
  const last=selected?.location_label
  const departures=trips.filter(t=>t.route_id==rid)
- const states={'In Progress':'Devam ediyor',Completed:'Tamamlandı',Scheduled:'Planlandı',Cancelled:'İptal',Unknown:'Bilinmiyor','Arşiv':'Geçmiş sayım'}
+ const states={'In Progress':'In progress',Completed:'Completed',Scheduled:'Scheduled',Cancelled:'Cancelled',Unknown:'Unknown','Archived':'Past count'}
  const trip=departures.find(t=>t.trip_id==tid)
  const existing=!!map
  const content=`<div id="map"></div><section class="panel"><div class="pad">
- <h1>Hat ve duraklar</h1>
- <div class="route"><b class="badge">${code(rid)}</b><span>${esc(r.route_name.replace(r.route_number, "").trim()||r.route_name)}</span>${icon(7)}<select aria-label="Hat seç" id="route">${routeOpts(rid)}</select></div>
- <div class="flex"><b>Hat toplamı</b><small>Tamamlanan seferler</small></div>
- ${stats([[icon(8)+' Biniş',completed.boardings??'—'],[icon(9)+' İniş',completed.alightings??'—']])}
- <div class="flex"><b>Sefer</b><small id="tripState">${esc(states[trip?.trip_status]||'Sefer yok')}</small></div>
- <select id="departure" aria-label="Sefer seç">${sim.trips.length?'<option value="follow">Simülasyonu takip et</option>':''}${options(departures,t=>t.trip_id,t=>fmt(t.departure_time)+' · '+plate(t.bus_id),tid)}</select>
- <div id="currentCounts"></div><div class="columns"><i></i><span>Durak adı</span>Biniş <span style="text-align:center">İniş</span>Yük</div></div>
- <div class="list">${stops.map((s,i)=>`<button class="stop"><i>${s.stop_order}</i><span>${esc(label(s))}</span><b class="green">${s.trip_boardings??'—'}</b><b class="orange">${s.trip_alightings??'—'}</b><b>${s.cumulative_passenger_load??'—'}</b></button>`).join('')||'Durak kaydı yok'}</div>
- <div class="pad foot"><button class="primary" data-go="2">${icon(2)} Sefer planla</button></div></section>
- <div class="tools"><button aria-label="Yakınlaştır">${icon(10)}</button><button aria-label="Uzaklaştır">${icon(11)}</button><button aria-label="Hattı göster">${icon(12)}</button></div>
- <div class="legend">${icon(1)}<b>${esc(selected?.registration_number)}</b> · ${last?'Son sayım · '+selected.current_passengers+' yolcu':trip?'Sayım yok':'Sefer yok'}</div>`
+ <h1>Routes & stops</h1>
+ <div class="route"><b class="badge">${code(rid)}</b><span>${esc(r.route_name.replace(r.route_number, "").trim()||r.route_name)}</span>${icon(7)}<select aria-label="Select route" id="route">${routeOpts(rid)}</select></div>
+ <div class="flex"><b>Route totals</b><small>Completed trips</small></div>
+ ${stats([[icon(8)+' Boardings',completed.boardings??'—'],[icon(9)+' Alightings',completed.alightings??'—']])}
+ <div class="flex"><b>Trip</b><small id="tripState">${esc(states[trip?.trip_status]||'No trip')}</small></div>
+ <select id="departure" aria-label="Select trip">${sim.trips.length?'<option value="follow">Follow simulation</option>':''}${options(departures,t=>t.trip_id,t=>fmt(t.departure_time)+' · '+plate(t.bus_id),tid)}</select>
+ <div id="currentCounts"></div><div class="columns"><i></i><span>Stop</span>On <span style="text-align:center">Off</span>Load</div></div>
+ <div class="list">${stops.map((s,i)=>`<button class="stop"><i>${s.stop_order}</i><span>${esc(label(s))}</span><b class="green">${s.trip_boardings??'—'}</b><b class="orange">${s.trip_alightings??'—'}</b><b>${s.cumulative_passenger_load??'—'}</b></button>`).join('')||'No stops'}</div>
+ <div class="pad foot"><button class="primary" data-go="2">${icon(2)} Plan trip</button></div></section>
+ <div class="tools"><button aria-label="Zoom in">${icon(10)}</button><button aria-label="Zoom out">${icon(11)}</button><button aria-label="Fit route">${icon(12)}</button></div>
+ <div class="legend">${icon(1)}<b>${esc(selected?.registration_number)}</b> · ${last?'Last count · '+selected.current_passengers+' passengers':trip?'No count':'No trip'}</div>`
  if(existing){
   const next=document.createElement('template')
   next.innerHTML=content
@@ -159,7 +161,7 @@ function explorer(stops,selected,geometry,completed){
  if(!valid.length){
   map.setView([41.04,29],11)
   if(!existing)baseMap(map)
-  notify('Harita için koordinat yok');return
+  notify('No map coordinates');return
  }
  const fit=(animated=true)=>{
   const padding={paddingTopLeft:mobile.matches?[35,145]:[Math.min(475,innerWidth*.52),195],
@@ -177,7 +179,7 @@ function explorer(stops,selected,geometry,completed){
  if(geometry){
   journey=new Journey(geometry.coordinates).addTo(overlays)
  }else{
-  $('.route').insertAdjacentHTML('afterend','<small>Yol verisi yok</small>')
+  $('.route').insertAdjacentHTML('afterend','<small>Road geometry unavailable</small>')
  }
  const rows=document.querySelectorAll('.stop')
  points.forEach((pt,i)=>{
@@ -208,11 +210,11 @@ function explorer(stops,selected,geometry,completed){
   const metrics=document.querySelectorAll('.panel .metric b')
   metrics[0].textContent=data.completed.boardings??'—'
   metrics[1].textContent=data.completed.alightings??'—'
-  $('#tripState').textContent=follow&&sim.phase==='running'?'Otomatik takip':states[current?.trip_status]||'Sefer yok'
+  $('#tripState').textContent=follow&&sim.phase==='running'?'Auto-follow':states[current?.trip_status]||'No trip'
   $('#departure').value=tid
   $('#currentCounts').textContent=values.length?
-   'Biniş '+sum('trip_boardings')+'   ·   İniş '+sum('trip_alightings')+'   ·   Doluluk '+pct(bus.occupancy_percentage):
-   current?.trip_status==='Scheduled'?'Sefer henüz başlamadı':'Sayım yok'
+   'Boardings '+sum('trip_boardings')+'   ·   Alightings '+sum('trip_alightings')+'   ·   Occupancy '+pct(bus.occupancy_percentage):
+   current?.trip_status==='Scheduled'?'Trip has not started':'No count'
   rows.forEach((row,i)=>{
    const s=data.stops_flow[i]
    const cells=row.querySelectorAll('b')
@@ -221,7 +223,7 @@ function explorer(stops,selected,geometry,completed){
    cells[2].textContent=s.cumulative_passenger_load??'—'
    row.classList.toggle('latest',!!name&&s===values[values.length-1])
   })
-  $('.legend').innerHTML=icon(1)+'<b>'+esc(bus?.registration_number)+'</b> · '+(name?'Son sayım · '+bus.current_passengers+' yolcu':current?'Sayım yok':'Sefer yok')
+  $('.legend').innerHTML=icon(1)+'<b>'+esc(bus?.registration_number)+'</b> · '+(name?'Last count · '+bus.current_passengers+' passengers':current?'No count':'No trip')
   const simulated=sim.trips.find(t=>t.trip_id===tid)
   if(!name){
    if(pin)overlays.removeLayer(pin)
@@ -231,8 +233,8 @@ function explorer(stops,selected,geometry,completed){
   }
   const pt=[+bus.latitude,+bus.longitude]
   const moving=journey&&simulated?.stop_times
-  const tip=moving?'Simülasyon · '+esc(bus.registration_number):'<small>Son sayım durağı</small><br>'+esc(label({stop_name:name}))
-  const popup='Son sayım · '+esc(name)
+  const tip=moving?'Simulation · '+esc(bus.registration_number):'<small>Last counted stop</small><br>'+esc(label({stop_name:name}))
+  const popup='Last count · '+esc(name)
   if(!pin){
    pin=L.marker(pt,{zIndexOffset:2000,icon:L.divIcon({className:'pin',html:icon(1),iconSize:[38,38]})}).addTo(overlays)
    pin.bindTooltip(tip,{permanent:true,direction:'top',offset:[0,-19],className:'dark'}).bindPopup(popup)
@@ -248,21 +250,21 @@ function analysis(d,k,m,f){
  let html=''
  const matching=trips.filter(t=>t.route_id==rid)
  const a=k.kpis
- const stopName=s=>esc(s.stop_name)+(f.stops_flow.some(other=>other.stop_name===s.stop_name&&other.stop_order!==s.stop_order)?' · '+s.stop_order+'. durak':'')
+ const stopName=s=>esc(s.stop_name)+(f.stops_flow.some(other=>other.stop_name===s.stop_name&&other.stop_order!==s.stop_order)?' · Stop '+s.stop_order:'')
  const ranked=f?.stops_flow.filter(s=>s.last_recorded_at).sort((a,b)=>b.total_boardings-a.total_boardings).slice(0,5)||[]
- html+='<section>'+stats([['Hat',a.total_routes],['Otobüs',a.total_buses],['Sefer',a.total_trips],['Talep kaydı',a.demand_snapshots]])+'</section>'
+ html+='<section>'+stats([['Routes',a.total_routes],['Buses',a.total_buses],['Trips',a.total_trips],['Snapshots',a.demand_snapshots]])+'</section>'
  if(sim.trips.length){
   const rows=sim.trips.filter(t=>t.trip_status==='In Progress')
-  html+=table('Simülasyon · '+(rows.length?'Aktif hatlar':'Seferler tamamlandı'),
-   ['Hat','Araç','Son sayım durağı','Yolcu','Doluluk',''],
+  html+=table('Simulation · '+(rows.length?'Active routes':'Trips completed'),
+   ['Route','Bus','Last counted stop','Passengers','Occupancy',''],
    (rows.length?rows:sim.trips.filter(s=>tracked(s.route_id)?.trip_id===s.trip_id)).map(s=>{
     const trip=trips.find(t=>t.trip_id===s.trip_id)
-    return [code(s.route_id),esc(plate(trip?.bus_id)),esc(s.last_stop),s.passengers??'—',pct(s.percentage),`<button data-watch="${s.route_id}">Haritada gör</button>`]
+    return [code(s.route_id),esc(plate(trip?.bus_id)),esc(s.last_stop),s.passengers??'—',pct(s.percentage),`<button data-watch="${s.route_id}">View on map</button>`]
    }))
  }
- html+=form('demand/snapshot','Talebi kaydet',line()+input('analysis_date','Tarih','date',0,matching[0]?.departure_time.slice(0,10)||'')+choose('time_period','Dönem',options(Object.keys(periods),x=>x,x=>periods[x])))
- html+=`<section><div class="flex chartHead"><h2>${code(rid)} · En çok biniş yapılan duraklar</h2><span class="tag">Tepe doluluk · ${pct(m.routes.find(x=>x.route_id==rid)?.peak)}</span></div>${ranked.map(s=>`<div class="rank"><div class="flex">${stopName(s)}<b>${s.total_boardings}</b></div><progress max="${ranked[0].total_boardings||1}" value="${s.total_boardings}"></progress></div>`).join('')||'<p>Sayım yok</p>'}</section>`
- html+=table('Talep kayıtları',['Hat','Tarih','Dönem','Toplam biniş','Ortalama doluluk'],d.filter(x=>x.route_id==rid).map(x=>[code(x.route_id),x.analysis_date,esc(periods[x.time_period]||x.time_period),x.average_occupancy==null?'Sayım yok':x.passenger_demand,pct(x.average_occupancy)]))
+ html+=form('demand/snapshot','Save snapshot',line()+input('analysis_date','Date','date',0,matching[0]?.departure_time.slice(0,10)||'')+choose('time_period','Period',options(Object.keys(periods),x=>x,x=>periods[x])))
+ html+=`<section><div class="flex chartHead"><h2>${code(rid)} · Top stops by boardings</h2><span class="tag">Peak occupancy · ${pct(m.routes.find(x=>x.route_id==rid)?.peak)}</span></div>${ranked.map(s=>`<div class="rank"><div class="flex">${stopName(s)}<b>${s.total_boardings}</b></div><progress max="${ranked[0].total_boardings||1}" value="${s.total_boardings}"></progress></div>`).join('')||'<p>No count</p>'}</section>`
+ html+=table('Demand snapshots',['Route','Date','Period','Total boardings','Average occupancy'],d.filter(x=>x.route_id==rid).map(x=>[code(x.route_id),x.analysis_date,esc(periods[x.time_period]||x.time_period),x.average_occupancy==null?'No count':x.passenger_demand,pct(x.average_occupancy)]))
   return html
 }
 async function load(next=page){
@@ -279,12 +281,12 @@ async function load(next=page){
  rid=route(rid)?.route_id??routes[0]?.route_id
  if(sim.trips.length){
   for(const item of t){
-   if(item.trip_status==='In Progress'&&!sim.trips.some(s=>s.trip_id===item.trip_id)&&item.departure_time.slice(0,10)<sim.sim_time.slice(0,10))item.trip_status='Arşiv'
+   if(item.trip_status==='In Progress'&&!sim.trips.some(s=>s.trip_id===item.trip_id)&&item.departure_time.slice(0,10)<sim.sim_time.slice(0,10))item.trip_status='Archived'
   }
  }
  const matching=t.filter(x=>x.route_id==rid)
  if(!page){
- if(!rid){main.innerHTML='<section>Hat kaydı yok</section>';return}
+ if(!rid){main.innerHTML='<section>No routes</section>';return}
  const chosen=(follow&&tracked(rid))||matching.find(t=>t.trip_id==tid)||matching.find(t=>t.trip_status==='In Progress')||matching.find(t=>t.trip_status==='Completed')||matching[0]
  tid=chosen?.trip_id;bid=chosen?.bus_id
  const data=await api('/routes/'+rid+'/stop-flow'+(tid?'?trip_id='+tid:''))
@@ -296,30 +298,30 @@ async function load(next=page){
  const {fleet,history}=await api('/measurements')
  if(token!==seq)return
  historyRows=history
- html+=form('buses','Otobüs ekle',input('registration_number','Plaka','text')+enums('bus_type','Araç tipi',[...new Set(['Solo','Körüklü','Midibüs','Minibüs','Çift katlı',...b.map(x=>x.bus_type)])])+input('capacity','Kapasite','number',1)+enums('status','Durum',status))
- html+=table('Araçlar',['Plaka','Tip','Kapasite','Son ölçüm','Son doluluk','Sefer ort.','Durum','İşlem'],b.map(x=>{
+ html+=form('buses','Add bus',input('registration_number','License plate','text')+choose('bus_type','Bus type',options([...new Set([...busTypes.keys(),...b.map(x=>x.bus_type)])],v=>v,busType))+input('capacity','Capacity','number',1)+enums('status','Status',status))
+ html+=table('Buses',['License plate','Type','Capacity','Last reading','Last occupancy','Trip average','Status','Actions'],b.map(x=>{
  const m=fleet.find(y=>y.bus_id===x.bus_id)
  const latest=history.find(h=>h.trip_id===m?.trip_id)
- return [esc(x.registration_number),esc(x.bus_type),x.capacity,fmt(m?.measured_at),pct(m?.percentage),pct(latest?.avg_pct),`<select aria-label="Durum ${esc(x.registration_number)}">${options(status,s=>s,s=>s,x.status)}</select>`,`<div class="fleet-actions"><button data-history="${x.bus_id}">Geçmiş</button><button data-bus="${x.bus_id}">Güncelle</button><output></output></div>`]
+ return [esc(x.registration_number),esc(busType(x.bus_type)),x.capacity,fmt(m?.measured_at),pct(m?.percentage),pct(latest?.avg_pct),`<select aria-label="Status ${esc(x.registration_number)}">${options(status,s=>s,s=>s,x.status)}</select>`,`<div class="fleet-actions"><button data-history="${x.bus_id}">History</button><button data-bus="${x.bus_id}">Update</button><output></output></div>`]
  }))
  }
  if(page===2){
- html+=form('trips','Sefer oluştur',line()+bus()+input('departure_time','Kalkış')+input('arrival_time','Varış')+enums('trip_status','Durum',['Scheduled','In Progress','Completed','Cancelled','Unknown']))
- html+=table('Sefer çizelgesi',['Hat','Otobüs','Kalkış','Varış','Durum',''],t.map(x=>[code(x.route_id),esc(plate(x.bus_id)),fmt(x.departure_time),fmt(x.arrival_time),tag(x.trip_status),`<button data-trip="${x.trip_id}">Yolcu sayımı</button>`]))
+ html+=form('trips','Create trip',line()+bus()+input('departure_time','Departure')+input('arrival_time','Arrival')+enums('trip_status','Status',['Scheduled','In Progress','Completed','Cancelled','Unknown']))
+ html+=table('Trip schedule',['Route','Bus','Departure','Arrival','Status',''],t.map(x=>[code(x.route_id),esc(plate(x.bus_id)),fmt(x.departure_time),fmt(x.arrival_time),tag(x.trip_status),`<button data-trip="${x.trip_id}">Passenger counts</button>`]))
  }
  if(page===3){
  const trip=(follow&&tracked(rid))||t.find(x=>x.trip_id==tid)||matching.find(x=>x.bus_id==bid)||matching[0]||t[0]
- if(!trip){main.innerHTML=html+'<section>Sefer yok. Önce bir sefer oluşturun.</section>';return}
+ if(!trip){main.innerHTML=html+'<section>No trips yet. Create a trip first.</section>';return}
  const [f,o]=await Promise.all([flow(trip.route_id),api('/trips/'+trip.trip_id+'/live-occupancy')])
  if(token!==seq)return
  tid=trip.trip_id;rid=trip.route_id;bid=trip.bus_id
  const measured=o.window_reference_time
  const nextTime=measured?new Date(Date.parse(measured.replace(' ','T')+'Z')+120000).toISOString().slice(0,16):trip.departure_time.slice(0,16)
  const pending=f.stops_flow.filter(s=>s.stop_order>(o.last_stop_order||0))
- const sel=choose('trip_id','Sefer',options(t,x=>x.trip_id,x=>route(x.route_id).route_number+' · '+plate(x.bus_id)+' · '+fmt(x.departure_time),tid))
+ const sel=choose('trip_id','Trip',options(t,x=>x.trip_id,x=>route(x.route_id).route_number+' · '+plate(x.bus_id)+' · '+fmt(x.departure_time),tid))
  if(sim.trips.some(x=>x.trip_id==tid))html+='<section>'+sel+'</section>'
- else html+=form('passenger-counts','Sayımı kaydet',sel+choose('route_stop_id','Durak',pending.length?options(pending,x=>x.route_stop_id,x=>x.stop_order+' · '+x.stop_name):'<option value="">Durak kalmadı</option>')+input('boarding_count','Biniş','number')+input('alighting_count','İniş','number')+input('recorded_at','Kayıt zamanı','datetime-local',0,nextTime))
- html+=`<section><div class="flex"><b>${esc(o.bus_registration)}</b>${tag(trip.trip_status)}</div>${stats([['Araçtaki yolcu',measured?o.current_passengers:'—'],['Kapasite',o.bus_capacity],['Doluluk',pct(measured?o.occupancy_percentage:null)]])}${measured?'<progress max="100" value="'+o.occupancy_percentage+'"></progress><p>Son sayım · '+fmt(measured)+'</p>':''}<br><button data-go="5">Tahsis öner ${icon(5)}</button></section>`
+ else html+=form('passenger-counts','Save count',sel+choose('route_stop_id','Stop',pending.length?options(pending,x=>x.route_stop_id,x=>x.stop_order+' · '+x.stop_name):'<option value="">No remaining stops</option>')+input('boarding_count','Boardings','number')+input('alighting_count','Alightings','number')+input('recorded_at','Recorded at','datetime-local',0,nextTime))
+ html+=`<section><div class="flex"><b>${esc(o.bus_registration)}</b>${tag(trip.trip_status)}</div>${stats([['On board',measured?o.current_passengers:'—'],['Capacity',o.bus_capacity],['Occupancy',pct(measured?o.occupancy_percentage:null)]])}${measured?'<progress max="100" value="'+o.occupancy_percentage+'"></progress><p>Last count · '+fmt(measured)+'</p>':''}<br><button data-go="5">Propose allocation ${icon(5)}</button></section>`
  }
  if(page===4){
  const [d,k,m,f]=await Promise.all([api('/demand'),api('/dashboard'),api('/measurements'),rid?flow(rid):null])
@@ -328,12 +330,12 @@ async function load(next=page){
  }
  if(page===5){
  const rows=await api('/allocations')
- html+=form('allocations','Öneri oluştur',bus()+choose('source_route_id','Kaynak hat',routeOpts(rid))+choose('destination_route_id','Hedef hat',routeOpts(r.find(x=>x.route_id!=rid)?.route_id))+input('effective_from','Başlangıç')+input('effective_until','Bitiş'))
+ html+=form('allocations','Propose allocation',bus()+choose('source_route_id','Source route',routeOpts(rid))+choose('destination_route_id','Destination route',routeOpts(r.find(x=>x.route_id!=rid)?.route_id))+input('effective_from','Start')+input('effective_until','End'))
 
- html+=table('Tahsisler',['Otobüs','Kaynak → Hedef','Başlangıç','Bitiş','Durum','İşlem'],rows.map(x=>[esc(plate(x.bus_id)),code(x.source_route_id)+' → '+code(x.destination_route_id),fmt(x.effective_from),fmt(x.effective_until),tag(x.allocation_status),x.allocation_status==='Proposed'?`<button data-approve="${x.allocation_id}" title="Çizelgeyi değiştirmeden rezervasyon oluştur">Onayla</button><output></output>`:x.allocation_status==='Approved'?'Rezervasyon':'—']))
+ html+=table('Allocations',['Bus','Source → Destination','Start','End','Status','Actions'],rows.map(x=>[esc(plate(x.bus_id)),code(x.source_route_id)+' → '+code(x.destination_route_id),fmt(x.effective_from),fmt(x.effective_until),tag(x.allocation_status),x.allocation_status==='Proposed'?`<button data-approve="${x.allocation_id}" title="Reserve the bus without changing the schedule">Approve</button><output></output>`:x.allocation_status==='Approved'?'Reservation':'—']))
  }
  if(token===seq)main.innerHTML=html
- }catch(e){if(token===seq){if(map){map.stop();map.remove();map=null};main.innerHTML='<section role="alert">'+esc(e.message)+'<br><br><button data-go="'+page+'">Tekrar dene</button></section>'}}
+ }catch(e){if(token===seq){if(map){map.stop();map.remove();map=null};main.innerHTML='<section role="alert">'+esc(e.message)+'<br><br><button data-go="'+page+'">Try again</button></section>'}}
 }
 main.onchange=e=>{
  if(e.target.name==='trip_id'){follow=false;tid=+e.target.value;load()}
@@ -345,7 +347,7 @@ async function save(button,url,data,method='POST'){
  const token=seq
  try{
  const result=await api(url,data,method)
- notify(data.allocation_status==='Approved'?'Rezervasyon onaylandı':'Kayıt başarılı')
+ notify(data.allocation_status==='Approved'?'Reservation approved':'Saved')
  if(token!==seq)return
  if(data.route_id)rid=+data.route_id
  if(data.bus_id)bid=+data.bus_id
@@ -355,19 +357,28 @@ async function save(button,url,data,method='POST'){
 }
 main.onsubmit=e=>{
  e.preventDefault()
- const f=e.target,data=Object.fromEntries(new FormData(f))
+ const f=e.target
+ const invalid=f.querySelector(':invalid')
+ if(invalid){
+  const label=invalid.labels?.[0]?.firstChild.textContent||'This field'
+  f.querySelector('output').textContent=invalid.validity.valueMissing?label+' is required.':
+   invalid.type==='number'?'Enter a whole number of at least '+invalid.min+' for '+label+'.':'Check the value for '+label+'.'
+  invalid.focus()
+  return
+ }
+ const data=Object.fromEntries(new FormData(f))
  for(const el of f.elements)if(el.type==='datetime-local')data[el.name]=el.value.replace('T',' ')+':00'
  save(f.querySelector('button'),f.dataset.url,data)
 }
 function showHistory(id){
  const dialog=document.createElement('dialog')
  dialog.className='history'
- dialog.setAttribute('aria-label','Sefer geçmişi')
+ dialog.setAttribute('aria-label','Trip history')
  const rows=historyRows.filter(h=>h.bus_id==id)
- dialog.innerHTML=`<div class="flex"><strong>${esc(plate(id))}</strong><button type="button" aria-label="Kapat">Kapat</button></div>`+
- table('Sefer geçmişi',['Kalkış','Hat','Biniş','Ort. doluluk','Tepe doluluk',''],rows.map(h=>[
+ dialog.innerHTML=`<div class="flex"><strong>${esc(plate(id))}</strong><button type="button" aria-label="Close">Close</button></div>`+
+ table('Trip history',['Departure','Route','Boardings','Avg. occupancy','Peak occupancy',''],rows.map(h=>[
  fmt(h.departure_time),code(h.route_id),h.boardings,pct(h.avg_pct),pct(h.peak_pct),
- `<button data-view="${h.trip_id}">Duraklar</button>`]))
+ `<button data-view="${h.trip_id}">Stops</button>`]))
  dialog.onclick=e=>{
   const button=e.target.closest('button')
   if(!button)return
@@ -409,9 +420,9 @@ function showClock(){
  $('#simTime').textContent=sim.sim_time.slice(11,19)
  $('#simDate').textContent=sim.sim_time.slice(0,10).split('-').reverse().join('.')
  const active=sim.trips.filter(t=>t.trip_status==='In Progress')
- $('#simInfo').textContent=sim.phase==='ready'?'Tüm hatlar':sim.phase==='finished'?'Tamamlandı':
-  active.length+' hat · '+active.reduce((n,t)=>n+Number(t.passengers),0)+' yolcu'
- $('#play').textContent=({running:'Duraklat',paused:'Devam et',ready:'Başlat',finished:'Bitti'})[sim.phase]
+ $('#simInfo').textContent=sim.phase==='ready'?'All routes':sim.phase==='finished'?'Completed':
+  active.length+' routes · '+active.reduce((n,t)=>n+Number(t.passengers),0)+' passengers'
+ $('#play').textContent=({running:'Pause',paused:'Resume',ready:'Start',finished:'Finished'})[sim.phase]
  $('#speed').value=sim.speed+'×'
  $('#play').disabled=busy||sim.phase==='finished'
  $('#reset').disabled=busy||sim.phase==='ready'
@@ -468,7 +479,7 @@ async function refreshLive(token){
   if(measured&&!card.querySelector('progress'))card.querySelector('.stats').insertAdjacentHTML('afterend','<progress max="100"></progress><p></p>')
   if(measured){
    card.querySelector('progress').value=o.occupancy_percentage
-   card.querySelector('p').textContent='Son sayım · '+fmt(measured)
+   card.querySelector('p').textContent='Last count · '+fmt(measured)
   }
  }else if(page===4&&$('form')){
   // Keep the operator's unsaved snapshot settings during refresh.
@@ -508,7 +519,7 @@ async function synchronize(action){
  }catch(e){
   if(action)notify(e.message)
   else if(!trips)await load()
-  $('#simInfo').textContent='Bağlantı bekleniyor'
+  $('#simInfo').textContent='Reconnecting…'
  }finally{
   if(action){busy=false;showClock()}
  }
@@ -516,7 +527,7 @@ async function synchronize(action){
 $('#play').onclick=()=>synchronize(sim.phase==='running'?'pause':'start')
 $('#speed').onchange=()=>synchronize('speed')
 $('#reset').onclick=()=>{
- if(confirm('Simülasyon seferleri, sayımları ve otomatik talep kayıtları silinip saat 17.00’ye dönecek. Devam edilsin mi?'))synchronize('reset')
+ if(confirm('Reset to 17:00 and delete simulated trips, counts and automatic demand snapshots?'))synchronize('reset')
 }
 async function poll(){
  if(!busy&&!document.hidden)await synchronize()

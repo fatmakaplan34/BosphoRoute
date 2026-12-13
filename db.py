@@ -49,19 +49,19 @@ def translate_mysql_error(err: mysql.connector.Error) -> HTTPException:
     if code == 1062:
         return HTTPException(
             status_code=409,
-            detail="Bu kayit veya benzersiz alan zaten mevcut (MySQL Error 1062 - Unique ihlali).",
+            detail="This record or unique value already exists. (MySQL 1062)",
         )
     if code == 1451:
         return HTTPException(
             status_code=409,
-            detail="Bu kayit baska tablolarla (sefer, sayim, aktarma vb.) iliskili oldugu icin silinemez/guncellenemez (MySQL Error 1451 - FK Restrict).",
+            detail="Other records reference this entry. It cannot be deleted or updated. (MySQL 1451)",
         )
     if code == 1452:
         return HTTPException(
             status_code=400,
-            detail="Referans verilen ust kayit bulunamadi (MySQL Error 1452 - FK No Referenced Row).",
+            detail="The referenced record does not exist. (MySQL 1452)",
         )
     return HTTPException(
         status_code=400,
-        detail=f"MySQL Hatasi ({code}): {err.msg}",
+        detail=f"MySQL error ({code}): {err.msg}",
     )

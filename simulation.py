@@ -41,14 +41,14 @@ def plan(cur):
     cur.execute("SELECT route_id FROM BusRoutes WHERE status='Active' ORDER BY route_id")
     lines = cur.fetchall()
     if not lines:
-        raise HTTPException(409, 'Aktif hat yok.')
+        raise HTTPException(409, 'No active routes.')
     events = []
     for index, line in enumerate(lines):
         rid = line['route_id']
         fleet = profiles[rid]
         candidates = [b for b, samples in fleet.items() if 17 in samples and 21 in samples]
         if not candidates:
-            raise HTTPException(409, 'Aktif hat için geçmiş sayımlı araç bulunamadı.')
+            raise HTTPException(409, 'An active route has no bus with historical passenger counts.')
         sample = fleet[candidates[0]][17][0]
         seconds = (sample['arrival_time'] - sample['departure_time']).total_seconds()
         # Stagger the opening positions and keep service continuous to 22:00.
@@ -67,7 +67,7 @@ def plan(cur):
                     bus = candidate
                     break
             if bus is None:
-                raise HTTPException(409, 'Simülasyon için çakışmasız araç bulunamadı.')
+                raise HTTPException(409, 'No bus is available for the simulation without a scheduling conflict.')
             cur.execute("""INSERT INTO Trips(route_id,bus_id,departure_time,arrival_time,trip_status)
                         VALUES(%s,%s,%s,%s,'Scheduled')""", (rid,bus,departure,arrival))
             tid = cur.lastrowid

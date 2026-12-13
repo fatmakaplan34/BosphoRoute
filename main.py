@@ -144,7 +144,7 @@ def get_route_stop_flow(route_id: int, bus_id: Optional[int] = Query(default=Non
         cur.execute("SELECT route_id, route_number, route_name FROM BusRoutes WHERE route_id = %s", (route_id,))
         route = cur.fetchone()
         if not route:
-            raise HTTPException(status_code=404, detail="Hat bulunamadi.")
+            raise HTTPException(status_code=404, detail="Route not found.")
 
         cur.execute(
             """
@@ -199,7 +199,7 @@ def get_route_stop_flow(route_id: int, bus_id: Optional[int] = Query(default=Non
             """, (route_id, trip_id, trip_id, bus_id, bus_id))
             selected_bus_info = cur.fetchone()
             if not selected_bus_info and trip_id is not None:
-                raise HTTPException(404, "Sefer bu hat veya otobüsle eşleşmiyor.")
+                raise HTTPException(404, "This trip does not match the selected route or bus.")
         if selected_bus_info:
             cur.execute("""
                 SELECT stop_order, boarding_count, alighting_count,
@@ -215,7 +215,7 @@ def get_route_stop_flow(route_id: int, bus_id: Optional[int] = Query(default=Non
                 occupancy_percentage=current.get("occupancy_percentage"),
                 latitude=last.get("latitude"), longitude=last.get("longitude"),
                 location_label=last.get("stop_name"),
-                location_source="Son sayım durağı" if last else "Sayım yok",
+                location_source="Last counted stop" if last else "No count",
             )
         for stop in stops:
             count = counts.get(stop["stop_order"], {})
@@ -244,7 +244,7 @@ def create_route(payload: RouteCreate):
                 payload.min_trips_per_hour,
             ),
         )
-        return {"message": "Hat olusturuldu", "route_id": cur.lastrowid}
+        return {"message": "Route created", "route_id": cur.lastrowid}
 
 
 @app.patch("/routes/{route_id}")
@@ -261,13 +261,13 @@ def patch_route(route_id: int, payload: RoutePatch):
             updates.append(f"{field} = %s")
             params.append(val)
     if not updates:
-        raise HTTPException(status_code=400, detail="Guncellenecek alan girilmedi.")
+        raise HTTPException(status_code=400, detail="Provide at least one field to update.")
     params.append(route_id)
     with db_cursor() as (_, cur):
         cur.execute(f"UPDATE BusRoutes SET {', '.join(updates)} WHERE route_id = %s", tuple(params))
         if cur.rowcount == 0:
-            raise HTTPException(status_code=404, detail="Hat bulunamadi.")
-    return {"message": "Hat guncellendi", "route_id": route_id}
+            raise HTTPException(status_code=404, detail="Route not found.")
+    return {"message": "Route updated", "route_id": route_id}
 
 
 @app.delete("/routes/{route_id}")
@@ -276,14 +276,14 @@ def delete_route(route_id: int):
         cur.execute("SELECT status FROM BusRoutes WHERE route_id = %s", (route_id,))
         row = cur.fetchone()
         if not row:
-            raise HTTPException(status_code=404, detail="Hat bulunamadi.")
+            raise HTTPException(status_code=404, detail="Route not found.")
         if row.get("status") == "Active":
             raise HTTPException(
                 status_code=409,
-                detail="Aktif hat silinemez (Justified Gap). Once durumu 'Inactive' yapin.",
+                detail="Set the route to Inactive before deleting it.",
             )
         cur.execute("DELETE FROM BusRoutes WHERE route_id = %s", (route_id,))
-    return {"message": "Pasif ve iliskisiz hat silindi", "route_id": route_id}
+    return {"message": "Inactive route deleted", "route_id": route_id}
 
 
 # --- 2. Fleet & Vehicle Management ---
@@ -304,7 +304,7 @@ def create_bus(payload: BusCreate):
             """,
             (payload.registration_number, payload.capacity, payload.bus_type, payload.status),
         )
-        return {"message": "Otobus eklendi", "bus_id": cur.lastrowid}
+        return {"message": "Bus added", "bus_id": cur.lastrowid}
 
 
 @app.patch("/buses/{bus_id}")
@@ -314,7 +314,7 @@ def update_bus(bus_id: int, bus_data: BusUpdateSchema):
     
     if bus_data.capacity is not None:
         if bus_data.capacity <= 0:
-            raise HTTPException(status_code=400, detail="Kapasite 0'dan büyük olmalıdır.")
+            raise HTTPException(status_code=400, detail="Capacity must be greater than zero.")
         updates.append("capacity = %s")
         params.append(bus_data.capacity)
         
@@ -327,7 +327,7 @@ def update_bus(bus_id: int, bus_data: BusUpdateSchema):
         params.append(bus_data.status)
         
     if not updates:
-        raise HTTPException(status_code=400, detail="Güncellenecek en az bir alan gönderilmelidir.")
+        raise HTTPException(status_code=400, detail="Provide at least one field to update.")
         
     params.append(bus_id)
     query = f"UPDATE Buses SET {', '.join(updates)} WHERE bus_id = %s"
@@ -338,19 +338,19 @@ def update_bus(bus_id: int, bus_data: BusUpdateSchema):
         cur.execute("""SELECT s.trip_id FROM SimulationTrips s JOIN Trips t USING(trip_id)
                        WHERE t.bus_id=%s LIMIT 1 FOR UPDATE""", (bus_id,))
         if cur.fetchone():
-            raise HTTPException(409, "Simülasyona bağlı araç değiştirilemez. Önce simülasyonu sıfırlayın.")
+            raise HTTPException(409, "Reset the simulation before editing a bus assigned to it.")
         if affected == 0:
             cur.execute("SELECT bus_id FROM Buses WHERE bus_id = %s", (bus_id,))
             if cur.fetchone() is None:
-                raise HTTPException(status_code=404, detail=f"ID {bus_id} olan otobüs bulunamadı.")
-    return {"message": f"Otobüs #{bus_id} başarıyla güncellendi.", "status": bus_data.status}
+                raise HTTPException(status_code=404, detail=f"Bus {bus_id} not found.")
+    return {"message": f"Bus #{bus_id} updated.", "status": bus_data.status}
 
 
 @app.delete("/buses/{bus_id}")
 def delete_bus_blocked(bus_id: int):
     raise HTTPException(
         status_code=409,
-        detail=f"Otobus #{bus_id} Justified Gap geregi silinemez; durumunu 'Inactive' yapin.",
+        detail=f"Bus #{bus_id} must be retained. Set its status to Inactive.",
     )
 
 
@@ -377,14 +377,14 @@ def create_trip(payload: TripCreate):
         )
         cur.execute("SELECT LAST_INSERT_ID() AS trip_id")
         row = cur.fetchone() or {}
-        return {"message": "Sefer sp_schedule_trip ile planlandi", "trip_id": row.get("trip_id")}
+        return {"message": "Trip scheduled", "trip_id": row.get("trip_id")}
 
 
 @app.delete("/trips/{trip_id}")
 def delete_trip_blocked(trip_id: int):
     raise HTTPException(
         status_code=409,
-        detail=f"Sefer #{trip_id} Justified Gap geregi silinemez (sefer gecmisi korunur).",
+        detail=f"Trip #{trip_id} must be retained for trip history.",
     )
 
 
@@ -394,7 +394,7 @@ def create_passenger_count(payload: PassengerCountCreate):
     with db_cursor() as (_, cur):
         cur.execute("SELECT trip_id FROM SimulationTrips WHERE trip_id=%s", (payload.trip_id,))
         if cur.fetchone():
-            raise HTTPException(409, "Bu seferin sayımları simülasyon tarafından kaydediliyor.")
+            raise HTTPException(409, "The simulation is recording counts for this trip.")
         cur.callproc(
             "sp_record_passenger_count",
             (
@@ -407,7 +407,7 @@ def create_passenger_count(payload: PassengerCountCreate):
         )
         cur.execute("SELECT LAST_INSERT_ID() AS count_id")
         row = cur.fetchone() or {}
-        return {"message": "Akbil binis/inis kaydi alindi", "count_id": row.get("count_id")}
+        return {"message": "Passenger count saved", "count_id": row.get("count_id")}
 
 @app.get("/trips/{trip_id}/live-occupancy")
 def get_trip_live_occupancy(trip_id: int, window_minutes: int = Query(default=5, ge=1, le=240)):
@@ -436,7 +436,7 @@ def get_trip_live_occupancy(trip_id: int, window_minutes: int = Query(default=5,
         )
         trip_row = cur.fetchone()
         if not trip_row:
-            raise HTTPException(status_code=404, detail="Sefer bulunamadi.")
+            raise HTTPException(status_code=404, detail="Trip not found.")
 
         ref_time = trip_row["latest_event_at"]
         recent_boardings = 0
@@ -487,7 +487,7 @@ def get_trip_live_occupancy(trip_id: int, window_minutes: int = Query(default=5,
 def delete_passenger_count_blocked(count_id: int):
     raise HTTPException(
         status_code=409,
-        detail=f"Sayim #{count_id} Justified Gap geregi silinemez (denetim izi korunur).",
+        detail=f"Count #{count_id} must be retained for auditing.",
     )
 
 
@@ -504,7 +504,7 @@ def create_demand_snapshot(payload: DemandSnapshotCreate):
     if payload.time_period not in PERIOD_HOURS:
         raise HTTPException(
             status_code=400,
-            detail="Gecersiz time_period. AM_PEAK, MIDDAY, PM_PEAK veya NIGHT secin.",
+            detail="Choose AM_PEAK, MIDDAY, PM_PEAK or NIGHT.",
         )
     start_h, end_h = PERIOD_HOURS[payload.time_period]
 
@@ -512,7 +512,7 @@ def create_demand_snapshot(payload: DemandSnapshotCreate):
         cur.execute("SELECT route_id, route_number FROM BusRoutes WHERE route_id = %s", (payload.route_id,))
         route = cur.fetchone()
         if not route:
-            raise HTTPException(status_code=404, detail="Hat bulunamadi.")
+            raise HTTPException(status_code=404, detail="Route not found.")
 
         cur.execute(
             """
@@ -566,7 +566,7 @@ def create_demand_snapshot(payload: DemandSnapshotCreate):
     else:
         classification = "NORMAL (30%-80%)"
     return {
-        "message": "Doluluk ve talep sistem tarafindan hesaplanip snapshot olusturuldu",
+        "message": "Demand snapshot saved",
         "demand_id": demand_id,
         "computed": {
             "route_id": payload.route_id,
@@ -583,7 +583,7 @@ def create_demand_snapshot(payload: DemandSnapshotCreate):
 def patch_demand_blocked(demand_id: int):
     raise HTTPException(
         status_code=409,
-        detail=f"RouteDemand #{demand_id} degismez donem snapshot'idir; guncellenemez (Justified Gap).",
+        detail=f"Demand snapshot #{demand_id} is read-only.",
     )
 
 
@@ -591,7 +591,7 @@ def patch_demand_blocked(demand_id: int):
 def delete_demand_blocked(demand_id: int):
     raise HTTPException(
         status_code=409,
-        detail=f"RouteDemand #{demand_id} degismez donem snapshot'idir; silinemez (Justified Gap).",
+        detail=f"Demand snapshot #{demand_id} is read-only.",
     )
 
 
@@ -657,12 +657,12 @@ def validate_allocation_approval(cur, allocation, *, exclude_id=None):
     start = allocation["effective_from"]
     end = allocation["effective_until"]
     if source == destination or end is None or end <= start:
-        raise HTTPException(422, "Onay için farklı hatlar ve geçerli bir bitiş zamanı gerekli.")
+        raise HTTPException(422, "Approval requires two different routes and a valid end time.")
 
     cur.execute("SELECT status FROM Buses WHERE bus_id=%s FOR UPDATE", (bus,))
     bus_row = cur.fetchone()
     if not bus_row or bus_row["status"] != "Active":
-        raise HTTPException(409, "Aktarım için aktif otobüs gerekli.")
+        raise HTTPException(409, "Select an active bus for allocation.")
 
     cur.execute("""
         SELECT route_id, status, min_trips_per_hour FROM BusRoutes
@@ -670,7 +670,7 @@ def validate_allocation_approval(cur, allocation, *, exclude_id=None):
     """, tuple(sorted((source, destination))))
     routes = {r["route_id"]: r for r in cur.fetchall()}
     if len(routes) != 2 or any(r["status"] != "Active" for r in routes.values()):
-        raise HTTPException(409, "Kaynak ve hedef hat aktif olmalı.")
+        raise HTTPException(409, "Both routes must be active.")
 
     cur.execute("""
         SELECT bus_id, source_route_id, destination_route_id, effective_from, effective_until
@@ -681,7 +681,7 @@ def validate_allocation_approval(cur, allocation, *, exclude_id=None):
     """, (exclude_id or 0, end, start))
     reservations = cur.fetchall()
     if any(r["bus_id"] == bus for r in reservations):
-        raise HTTPException(409, "Otobüsün bu zaman aralığında çakışan bir tahsisi var.")
+        raise HTTPException(409, "This bus already has an allocation during this period.")
 
     hour = start.replace(minute=0, second=0, microsecond=0)
     last = (end - timedelta(microseconds=1)).replace(minute=0, second=0, microsecond=0)
@@ -710,12 +710,12 @@ def validate_allocation_approval(cur, allocation, *, exclude_id=None):
             retained[slot] += 1
 
     if not removed:
-        raise HTTPException(409, "Bu aralıkta otobüsün kaynak hatta aktarılabilir seferi yok.")
+        raise HTTPException(409, "This bus has no eligible trips on the source route during this period.")
     minimum = routes[source]["min_trips_per_hour"]
     for slot in sorted(removed):
         if retained[slot] < minimum:
-            raise HTTPException(409, f"BR-11: {slot:%H:%M} kaynak hat aktarım sonrası "
-                                     f"{retained[slot]} seferle minimum {minimum} seferin altında kalır.")
+            raise HTTPException(409, f"BR-11: At {slot:%H:%M}, the source route would have "
+                                     f"{retained[slot]} trips after allocation, below the minimum of {minimum}.")
 
     period = next((name for name, (a, b) in PERIOD_HOURS.items() if a <= start.hour < b), "")
     cur.execute("""
@@ -727,9 +727,9 @@ def validate_allocation_approval(cur, allocation, *, exclude_id=None):
     for row in cur.fetchall():
         demand.setdefault(row["route_id"], row["average_occupancy"])
     if demand.get(source) is None or demand.get(destination) is None:
-        raise HTTPException(409, "Her iki hat için karşılaştırılabilir doluluk kaydı gerekli.")
+        raise HTTPException(409, "Both routes need comparable occupancy readings.")
     if demand[source] >= 30 or demand[destination] <= 80:
-        raise HTTPException(409, "Aktarım için kaynak doluluğu <%30 ve hedef doluluğu >%80 olmalı.")
+        raise HTTPException(409, "Source occupancy must be below 30% and destination occupancy above 80%.")
 
     first_hour_end = hour + timedelta(hours=1)
     destination_service = sum(t["route_id"] == destination and t["departure_time"] < first_hour_end for t in trips)
@@ -738,15 +738,15 @@ def validate_allocation_approval(cur, allocation, *, exclude_id=None):
         and (r["effective_until"] is None or r["effective_until"] > start) for r in reservations
     )
     if destination_service + reserved_inbound >= routes[destination]["min_trips_per_hour"]:
-        raise HTTPException(409, "Hedef hatta başlangıç saatinde ek hizmet açığı bulunamadı.")
+        raise HTTPException(409, "The destination route needs no extra service at the selected start time.")
 
 
 @app.post("/allocations", status_code=201)
 def create_allocation(payload: AllocationCreate):
     if payload.allocation_status not in ("Proposed", "Approved", "Active"):
-        raise HTTPException(422, "Yeni tahsis Proposed, Approved veya Active olmalı.")
+        raise HTTPException(422, "New allocations must be Proposed, Approved or Active.")
     if payload.effective_from.tzinfo or (payload.effective_until and payload.effective_until.tzinfo):
-        raise HTTPException(422, "Saatleri İstanbul yerel saati olarak saat dilimi eki olmadan girin.")
+        raise HTTPException(422, "Enter local Istanbul times without a time zone suffix.")
     with db_cursor() as (_, cur):
         if payload.allocation_status in ("Approved", "Active"):
             validate_allocation_approval(cur, payload.model_dump())
@@ -766,7 +766,7 @@ def create_allocation(payload: AllocationCreate):
                 payload.reason,
             ),
         )
-        return {"message": "Otobus aktarimi kaydedildi", "allocation_id": cur.lastrowid}
+        return {"message": "Bus allocation saved", "allocation_id": cur.lastrowid}
 
 
 @app.patch("/allocations/{allocation_id}")
@@ -779,15 +779,15 @@ def patch_allocation_end(allocation_id: int, payload: AllocationEndPatch):
         updates.append("allocation_status = %s")
         params.append(payload.allocation_status)
     if not updates:
-        raise HTTPException(status_code=400, detail="Guncellenecek alan girilmedi.")
+        raise HTTPException(status_code=400, detail="Provide at least one field to update.")
     params.append(allocation_id)
     with db_cursor() as (_, cur):
         cur.execute("SELECT * FROM BusAllocations WHERE allocation_id=%s FOR UPDATE", (allocation_id,))
         current = cur.fetchone()
         if current is None:
-            raise HTTPException(404, "Aktarim kaydi bulunamadi.")
+            raise HTTPException(404, "Allocation not found.")
         if payload.effective_until and payload.effective_until.tzinfo:
-            raise HTTPException(422, "Bitiş zamanını İstanbul yerel saati olarak girin.")
+            raise HTTPException(422, "Enter the end time in local Istanbul time.")
         updated = {**current, **payload.model_dump(exclude_none=True)}
         status = updated["allocation_status"]
         transitions = {
@@ -797,20 +797,20 @@ def patch_allocation_end(allocation_id: int, payload: AllocationEndPatch):
         }
         previous = current["allocation_status"]
         if status != previous and status not in transitions.get(previous, set()):
-            raise HTTPException(409, "Geçersiz tahsis durum geçişi.")
+            raise HTTPException(409, "Invalid allocation status change.")
         if status in ("Approved", "Active") and (
             previous not in ("Approved", "Active") or payload.effective_until is not None
         ):
             validate_allocation_approval(cur, updated, exclude_id=allocation_id)
         cur.execute(f"UPDATE BusAllocations SET {', '.join(updates)} WHERE allocation_id = %s", tuple(params))
-    return {"message": "Aktarim kaydi guncellendi", "allocation_id": allocation_id}
+    return {"message": "Allocation updated", "allocation_id": allocation_id}
 
 
 @app.delete("/allocations/{allocation_id}")
 def delete_allocation_blocked(allocation_id: int):
     raise HTTPException(
         status_code=409,
-        detail=f"Aktarim #{allocation_id} Justified Gap geregi silinemez (aktarim gecmisi korunur).",
+        detail=f"Allocation #{allocation_id} must be retained for allocation history.",
     )
 
 from pathlib import Path

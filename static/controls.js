@@ -67,7 +67,7 @@
   menu=make('div','apple-menu')
   menu.id='choice-list'
   menu.role='listbox'
-  menu.setAttribute('aria-label',field.getAttribute('aria-label')||field.name||'Seçenekler')
+  menu.setAttribute('aria-label',field.getAttribute('aria-label')||field.name||'Options')
   field.setAttribute('aria-controls',menu.id)
   field.setAttribute('aria-expanded','true')
   field.focus({preventScroll:true})
@@ -105,13 +105,13 @@
   let date=source.slice(0,10)
   calendar=make('div','apple-calendar')
   calendar.role='dialog'
-  calendar.setAttribute('aria-label','Tarih seç')
+  calendar.setAttribute('aria-label','Select date')
   const head=make('div','flex'), grid=make('div','calendar-grid')
   const title=make('b','')
   const draw=()=>{
    const first=new Date(year,month-1,1)
-   title.textContent=first.toLocaleDateString('tr-TR',{month:'long',year:'numeric'})
-   grid.replaceChildren(...['Pt','Sa','Ça','Pe','Cu','Ct','Pa'].map(d=>make('small','',d)))
+   title.textContent=first.toLocaleDateString('en-GB',{month:'long',year:'numeric'})
+   grid.replaceChildren(...['Mo','Tu','We','Th','Fr','Sa','Su'].map(d=>make('small','',d)))
    for(let i=0;i<(first.getDay()+6)%7;i++)grid.append(make('span',''))
    for(let i=1;i<=new Date(year,month,0).getDate();i++){
     const key=year+'-'+pad(month)+'-'+pad(i)
@@ -133,16 +133,16 @@
    field.dispatchEvent(new Event('change',{bubbles:true}))
    field.focus({preventScroll:true})
   }
-  head.append(button('‹',()=>step(-1),'Önceki ay'),title,button('›',()=>step(1),'Sonraki ay'))
+  head.append(button('‹',()=>step(-1),'Previous month'),title,button('›',()=>step(1),'Next month'))
   calendar.append(head,grid)
   if(time){
-   for(const [el,n,label,from] of [[hour,24,'Saat',11],[minute,60,'Dakika',14]]){
+   for(const [el,n,label,from] of [[hour,24,'Hour',11],[minute,60,'Minute',14]]){
     el.setAttribute('aria-label',label)
     for(let i=0;i<n;i++)el.add(new Option(pad(i),pad(i)))
     el.value=source.slice(from,from+2)
    }
    const footer=make('div','calendar-time')
-   footer.append(hour,':',minute,button('Tamam',save))
+   footer.append(hour,':',minute,button('Done',save))
    calendar.append(footer)
   }
   draw()
