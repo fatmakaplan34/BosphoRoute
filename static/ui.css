@@ -234,3 +234,48 @@ main{padding-top:168px}
  .legend{bottom:53dvh}
 }
 @media(max-width:355px){#simbar .sim-name{font-size:0}#simbar .sim-name:after{content:'Sim.';font-size:11px}}
+.apple-menu,.apple-calendar{position:fixed;z-index:3100;border-radius:17px;background:rgba(255,255,255,.96);backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);box-shadow:0 12px 45px #15294626,0 1px 6px #13273a1a,inset 0 0 0 1px #ffffffcb;animation:menuIn .19s cubic-bezier(.22,.85,.34,1)}
+.apple-menu{--row:42px;z-index:3200;padding:5px;max-height:calc(5 * var(--row) + 10px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#b8c6d8 transparent;scroll-snap-type:y proximity}
+.choice{scroll-snap-align:start;scroll-margin-top:5px;display:flex;align-items:center;justify-content:space-between;gap:9px;padding:0 12px;height:var(--row);color:#26364a;border-radius:12px;cursor:pointer;transition:background .12s}
+.choice span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.choice b{color:var(--blue)}
+.choice.highlight{background:#edf5ff}
+.choice[aria-selected=true]{color:#006ae7;font-weight:600}
+.choice:hover{background:#e3efff}
+.apple-calendar{padding:12px;max-height:95dvh;overflow:auto}
+.apple-calendar button{padding:0 9px;min-height:34px;color:#0576ed;font-size:18px}
+.apple-calendar .flex b{text-transform:capitalize}
+.calendar-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center;margin:12px 0}
+.calendar-grid button{background:transparent;font-size:14px;font-weight:500;color:inherit}
+.calendar-grid button:hover{background:#e5f1ff}
+.calendar-grid .picked,.calendar-time button{color:white;background:var(--blue);font-size:14px}
+.calendar-time{display:flex;align-items:center;gap:7px}
+.calendar-time select{width:72px}
+.calendar-time button{flex:1;min-height:41px}
+input[type=date],input[type=datetime-local]{cursor:pointer}
+input::-webkit-calendar-picker-indicator{pointer-events:none}
+select[aria-expanded=true],.route:has([aria-expanded=true]){outline:3px solid #0880ff38}
+@keyframes menuIn{from{opacity:0;transform:scale(.96) translateY(-5px)}}
+@media(max-height:260px){.apple-menu{--row:34px}}
+
+.skeleton{pointer-events:none;overflow:hidden}
+.map-loading{position:fixed;inset:0;padding:98px 20px 20px;background:linear-gradient(130deg,#e7eef0,#d9ebfb 58%,#e7f1ef)}
+.map-loading section{width:372px;max-width:100%;height:100%;overflow:hidden}
+.skeleton section{animation:none}
+.bones{display:grid;gap:12px;margin:0 0 22px}
+.bones i{display:block;background:linear-gradient(105deg,#edf1f6 30%,#f9fbfe 47%,#edf1f6 65%);background-size:250% 100%;height:42px;border-radius:12px;animation:shimmer 1.6s linear infinite}
+.bones.title i{height:26px;width:60%}
+.bones.cards,.bones.fields{grid-template-columns:repeat(auto-fit,minmax(115px,1fr))}
+.bones.cards i{height:78px}
+.bones.fields i{height:46px;margin-top:16px}
+.bones.bars i{height:17px;margin-top:18px}
+.bones.bars i:nth-child(2){width:85%}.bones.bars i:nth-child(3){width:73%}
+.bones.bars i:nth-child(4){width:56%}.bones.bars i:nth-child(5){width:46%}
+.panel[aria-busy] .list{opacity:.56;pointer-events:none}
+.list{transition:opacity .22s}
+.route-ink{animation:inkIn .55s ease-out both}
+.stop-dot{animation:inkIn .42s ease-out both}
+@keyframes inkIn{from{opacity:0}to{opacity:1}}
+@keyframes shimmer{from{background-position:100% 0}to{background-position:-70% 0}}
+@media(max-width:760px){.map-loading{padding:48dvh 0 0}.map-loading section{width:100%;height:52dvh}.bones.fields{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.bones i,.route-ink,.stop-dot,.apple-menu,.apple-calendar{animation:none}}

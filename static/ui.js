@@ -50,6 +50,68 @@ async function api(url,data,method='POST'){
 }
 function notify(msg){clearTimeout(timer);$('#toast').textContent=msg;timer=setTimeout(()=>$('#toast').textContent='',4000)}
 const flow=id=>api('/routes/'+id+'/stop-flow')
+const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)')
+let overlays,switching=false
+function skeleton(screen){
+ const blocks=(n,kind='')=>`<div class="bones ${kind}">${'<i></i>'.repeat(n)}</div>`
+ const title=blocks(1,'title')
+ const rows=blocks(8,'rows')
+ const charts=blocks(4,'cards')
+ const forms=blocks([0,5,6,5,4,6][screen],'fields')
+ const body=[title+blocks(1,'line')+blocks(2,'cards')+rows,
+  title+forms+rows,title+forms+rows,title+forms+blocks(3,'cards'),
+  title+charts+forms+blocks(5,'bars'),title+forms+rows][screen]
+ return `<div class="skeleton ${screen===0?'map-loading':''}" role="status" aria-label="Veriler yükleniyor" aria-busy="true"><section>${body}</section></div>`
+}
+function easeTo(view,center,zoom,duration){
+ view.stop()
+ if(reduceMotion.matches)view.setView(center,zoom,{animate:false})
+ else view.flyTo(center,zoom,{duration})
+}
+function zoomStep(view,step,point){
+ const zoom=Math.min(19,Math.max(4,view.getZoom()+step))
+ if(Math.abs(view.getZoom()-zoom)<.005)return
+ const loc=point?view.containerPointToLatLng(point):view.getCenter()
+ const anchor=point||view.getSize().divideBy(2)
+ const center=view.unproject(view.project(loc,zoom).subtract(anchor.subtract(view.getSize().divideBy(2))),zoom)
+ easeTo(view,center,zoom,point ? .26 : .36)
+}
+function attachWheel(view){
+ let queued=0,frame=0,cursor
+ const element=view.getContainer()
+ function wheel(e){
+  if(e.ctrlKey||!e.deltaY)return
+  e.preventDefault()
+  cursor=view.mouseEventToContainerPoint(e)
+  const dy=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?300:1)
+  queued=Math.max(-.7,Math.min(.7,queued-dy*.004))
+  if(frame)return
+  frame=setTimeout(()=>{
+   if(view===map)zoomStep(view,queued,cursor)
+   queued=frame=0
+  },70)
+ }
+ element.addEventListener('wheel',wheel,{passive:false})
+ view.once('unload',()=>{clearTimeout(frame);element.removeEventListener('wheel',wheel)})
+}
+async function switchLine(id){
+ if(id===rid&&!switching)return
+ const token=++seq
+ switching=true
+ $('.panel').setAttribute('aria-busy','true')
+ const list=trips.filter(t=>t.route_id===id)
+ const chosen=tracked(id)||list.find(t=>t.trip_status==='In Progress')||list.find(t=>t.trip_status==='Completed')||list[0]
+ try{
+  const data=await api('/routes/'+id+'/stop-flow'+(chosen?'?trip_id='+chosen.trip_id:''))
+  if(token!==seq)return
+  rid=id;tid=chosen?.trip_id;bid=chosen?.bus_id;follow=true
+  explorer(data.stops_flow,data.selected_bus,data.geometry,data.completed)
+ }catch(e){
+  if(token===seq){$('#route').value=rid;notify(e.message)}
+ }finally{
+  if(token===seq){switching=false;$('.panel')?.removeAttribute('aria-busy')}
+ }
+}
 function explorer(stops,selected,geometry,completed){
  const r=route(rid)
  const label=s=>s.stop_name.toLocaleLowerCase('tr').replace(/(^|[ -])\p{L}/gu,c=>c.toLocaleUpperCase('tr'))
@@ -57,7 +119,8 @@ function explorer(stops,selected,geometry,completed){
  const departures=trips.filter(t=>t.route_id==rid)
  const states={'In Progress':'Devam ediyor',Completed:'Tamamlandı',Scheduled:'Planlandı',Cancelled:'İptal',Unknown:'Bilinmiyor','Arşiv':'Geçmiş sayım'}
  const trip=departures.find(t=>t.trip_id==tid)
- main.innerHTML=`<div id="map"></div><section class="panel"><div class="pad">
+ const existing=!!map
+ const content=`<div id="map"></div><section class="panel"><div class="pad">
  <h1>Hat ve duraklar</h1>
  <div class="route"><b class="badge">${code(rid)}</b><span>${esc(r.route_name.replace(r.route_number, "").trim()||r.route_name)}</span>${icon(7)}<select aria-label="Hat seç" id="route">${routeOpts(rid)}</select></div>
  <div class="flex"><b>Hat toplamı</b><small>Tamamlanan seferler</small></div>
@@ -69,22 +132,51 @@ function explorer(stops,selected,geometry,completed){
  <div class="pad foot"><button class="primary" data-go="2">${icon(2)} Sefer planla</button></div></section>
  <div class="tools"><button aria-label="Yakınlaştır">${icon(10)}</button><button aria-label="Uzaklaştır">${icon(11)}</button><button aria-label="Hattı göster">${icon(12)}</button></div>
  <div class="legend">${icon(1)}<b>${esc(selected?.registration_number)}</b> · ${last?'Son sayım · '+selected.current_passengers+' yolcu':trip?'Sayım yok':'Sefer yok'}</div>`
- $('#route').onchange=e=>{rid=+e.target.value;bid=tid=null;follow=true;load()}
- $('#departure').onchange=e=>{follow=e.target.value==='follow';tid=follow?null:+e.target.value;load()}
- map=L.map('map',{zoomAnimation:false,zoomControl:false,zoomSnap:.1})
- map.attributionControl.setPrefix(false)
+ if(existing){
+  const next=document.createElement('template')
+  next.innerHTML=content
+  const panel=$('.panel')
+  panel.replaceChildren(...next.content.querySelector('.panel').childNodes)
+  panel.scrollTop=0
+  panel.removeAttribute('aria-busy')
+  overlays.clearLayers()
+ }else{
+  main.innerHTML=content
+  map=L.map('map',{zoomAnimation:false,zoomControl:false,zoomSnap:0,minZoom:4,maxZoom:19,scrollWheelZoom:false})
+  map.attributionControl.setPrefix(false)
+  overlays=L.layerGroup().addTo(map)
+  attachWheel(map)
+ }
+ $('#route').onchange=e=>switchLine(Number(e.target.value))
+ $('#departure').onchange=e=>{
+  if(switching){e.target.value=tid;return}
+  follow=e.target.value==='follow'
+  const target=follow?tracked(rid):trips.find(t=>t.trip_id==e.target.value)
+  if(target){tid=target.trip_id;bid=target.bus_id;refreshLive(++seq).catch(e=>notify(e.message))}
+ }
  const points=stops.map(s=>s.latitude!=null&&s.longitude!=null?[+s.latitude,+s.longitude]:null)
  const valid=points.filter(Boolean)
- if(!valid.length){map.setView([41.04,29],11);baseMap(map);notify('Harita için koordinat yok');return}
- const fit=()=>map.fitBounds(valid,{paddingTopLeft:mobile.matches?[35,145]:[475,195],paddingBottomRight:mobile.matches?[62,86]:[120,110],maxZoom:16})
- fit()
- baseMap(map)
+ if(!valid.length){
+  map.setView([41.04,29],11)
+  if(!existing)baseMap(map)
+  notify('Harita için koordinat yok');return
+ }
+ const fit=(animated=true)=>{
+  const padding={paddingTopLeft:mobile.matches?[35,145]:[Math.min(475,innerWidth*.52),195],
+   paddingBottomRight:mobile.matches?[62,86]:[100,110],maxZoom:16}
+  if(animated&&!reduceMotion.matches)map.flyToBounds(valid,{...padding,duration:.78})
+  else map.fitBounds(valid,{...padding,animate:false})
+ }
+ fit(existing)
+ if(!existing)baseMap(map)
  const controls=document.querySelectorAll('.tools button')
- controls[0].onclick=()=>map.zoomIn();controls[1].onclick=()=>map.zoomOut();controls[2].onclick=fit
+ controls[0].onclick=()=>zoomStep(map,.75)
+ controls[1].onclick=()=>zoomStep(map,-.75)
+ controls[2].onclick=()=>fit()
  if(geometry){
   const road=geometry.coordinates.map(segment=>segment.map(([lon,lat])=>[lat,lon]))
   for(const [color,weight] of [['#ffffff',11],['#0056d8',8],['#1485ff',5]]){
-   L.polyline(road,{color,weight,interactive:false,smoothFactor:.15}).addTo(map)
+   L.polyline(road,{color,weight,interactive:false,smoothFactor:.15,className:'route-ink'}).addTo(overlays)
   }
  }else{
   $('.route').insertAdjacentHTML('afterend','<small>Yol verisi yok</small>')
@@ -94,10 +186,17 @@ function explorer(stops,selected,geometry,completed){
  const s=stops[i]
  if(!pt){rows[i].disabled=true;return}
  const end=i===0||i===points.length-1
- const marker=L.circleMarker(pt,{radius:end?8:4.5,color:'#0065e9',weight:3,fillColor:'white',fillOpacity:1}).addTo(map)
+ const marker=L.circleMarker(pt,{radius:end?8:4.5,color:'#0065e9',weight:3,fillColor:'white',fillOpacity:1,className:'stop-dot'}).addTo(overlays)
  const focus=()=>{rows.forEach(x=>x.classList.remove('current'));rows[i].classList.add('current');rows[i].scrollIntoView({block:'nearest',behavior:'smooth'})}
  marker.on('click',focus)
- rows[i].onclick=()=>{focus();map.setView(pt,Math.max(map.getZoom(),15),{animate:false});map.panBy(mobile.matches?[0,-25]:[-185,0]);marker.openTooltip()}
+ rows[i].onclick=()=>{
+  focus()
+  const zoom=Math.max(map.getZoom(),15)
+  const offset=mobile.matches?L.point(0,-35):L.point(-190,0)
+  const center=map.unproject(map.project(pt,zoom).add(offset),zoom)
+  easeTo(map,center,zoom,.68)
+  marker.openTooltip()
+ }
  marker.bindTooltip(esc(label(s)),{permanent:end,direction:end?(i||mobile.matches?'right':'left'):'auto',offset:[i||mobile.matches?10:-10,0]})
  })
  let pin
@@ -124,11 +223,11 @@ function explorer(stops,selected,geometry,completed){
    row.classList.toggle('latest',!!name&&s===values[values.length-1])
   })
   $('.legend').innerHTML=icon(1)+'<b>'+esc(bus?.registration_number)+'</b> · '+(name?'Son sayım · '+bus.current_passengers+' yolcu':current?'Sayım yok':'Sefer yok')
-  if(!name){pin?.remove();pin=null;return}
+  if(!name){if(pin)overlays.removeLayer(pin);pin=null;return}
   const pt=[+bus.latitude,+bus.longitude]
   const tip='<small>Son sayım durağı</small><br>'+esc(label({stop_name:name}))
   if(!pin){
-   pin=L.marker(pt,{icon:L.divIcon({className:'pin',html:icon(1),iconSize:[38,38]})}).addTo(map)
+   pin=L.marker(pt,{icon:L.divIcon({className:'pin',html:icon(1),iconSize:[38,38]})}).addTo(overlays)
    pin.bindTooltip(tip,{permanent:true,direction:'top',offset:[0,-19],className:'dark'}).bindPopup(esc(name))
   }else{
    pin.setLatLng(pt).setTooltipContent(tip).setPopupContent(esc(name))
@@ -158,10 +257,12 @@ function analysis(d,k,m,f){
   return html
 }
 async function load(next=page){
- page=next;nav();refreshMap=null
+ switching=false;page=next;nav();refreshMap=null
  const token=++seq
- map?.remove();map=null
- main.innerHTML='<section role="status">Yükleniyor…</section>'
+ if(page!==0||!map){
+  if(map){map.stop();map.remove();map=null;overlays=null}
+  main.innerHTML=skeleton(page)
+ }
  try{
  const [r,b,t]=await Promise.all(['/routes','/buses','/trips'].map(url=>api(url)))
  if(token!==seq)return
@@ -186,7 +287,7 @@ async function load(next=page){
  const {fleet,history}=await api('/measurements')
  if(token!==seq)return
  historyRows=history
- html+=form('buses','Otobüs ekle',input('registration_number','Plaka','text')+input('bus_type','Araç tipi','text')+input('capacity','Kapasite','number',1)+enums('status','Durum',status))
+ html+=form('buses','Otobüs ekle',input('registration_number','Plaka','text')+enums('bus_type','Araç tipi',[...new Set(['Solo','Körüklü','Midibüs','Minibüs','Çift katlı',...b.map(x=>x.bus_type)])])+input('capacity','Kapasite','number',1)+enums('status','Durum',status))
  html+=table('Araçlar',['Plaka','Tip','Kapasite','Son ölçüm','Son doluluk','Sefer ort.','Durum','İşlem'],b.map(x=>{
  const m=fleet.find(y=>y.bus_id===x.bus_id)
  const latest=history.find(h=>h.trip_id===m?.trip_id)
@@ -223,7 +324,7 @@ async function load(next=page){
  html+=table('Tahsisler',['Otobüs','Kaynak → Hedef','Başlangıç','Bitiş','Durum','İşlem'],rows.map(x=>[esc(plate(x.bus_id)),code(x.source_route_id)+' → '+code(x.destination_route_id),fmt(x.effective_from),fmt(x.effective_until),tag(x.allocation_status),x.allocation_status==='Proposed'?`<button data-approve="${x.allocation_id}" title="Çizelgeyi değiştirmeden rezervasyon oluştur">Onayla</button><output></output>`:x.allocation_status==='Approved'?'Rezervasyon':'—']))
  }
  if(token===seq)main.innerHTML=html
- }catch(e){if(token===seq)main.innerHTML='<section role="alert">'+esc(e.message)+'<br><br><button data-go="'+page+'">Tekrar dene</button></section>'}
+ }catch(e){if(token===seq){if(map){map.stop();map.remove();map=null};main.innerHTML='<section role="alert">'+esc(e.message)+'<br><br><button data-go="'+page+'">Tekrar dene</button></section>'}}
 }
 main.onchange=e=>{
  if(e.target.name==='trip_id'){follow=false;tid=+e.target.value;load()}
@@ -308,7 +409,7 @@ function showClock(){
  $('#speed').disabled=busy||sim.phase==='finished'
 }
 async function refreshLive(token){
- if(!trips||token!==seq)return
+ if(!trips||token!==seq||switching)return
  const lookup=new Map(sim.trips.map(t=>[t.trip_id,t]))
  for(const trip of trips){
   const item=lookup.get(trip.trip_id)
@@ -371,6 +472,7 @@ async function refreshLive(token){
   for(let i=0;i<updated.length;i++){
    if(!sections[i].querySelector('form')){
     const scroll=sections[i].querySelector('.scroll')?.scrollLeft
+    updated[i].style.animation='none'
     sections[i].replaceWith(updated[i])
     if(scroll)updated[i].querySelector('.scroll').scrollLeft=scroll
    }
@@ -410,4 +512,6 @@ async function poll(){
  if(!busy&&!document.hidden)await synchronize()
  setTimeout(poll,sim.phase==='running'?(page===1||page===4?3000:1100):3000)
 }
+nav()
+main.innerHTML=skeleton(0)
 poll()
