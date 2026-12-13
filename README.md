@@ -4,7 +4,7 @@ FastAPI and MySQL 8.4 operations panel for Istanbul buses.
 
 ## Local development
 
-Install the pinned dependencies from requirements.txt in a Python 3.11 virtual environment. Load istanbul_schema.sql and then istanbul_demo.sql once on a new MySQL server. The schema is bosphoroute_istanbul. Set DB_HOST, DB_PORT, DB_NAME, DB_USER and DB_PASSWORD for a dedicated application account. Run `python -m uvicorn main:app --host 127.0.0.1` and open /ui.
+Install the pinned dependencies from requirements.txt in a Python 3.11 virtual environment. Load istanbul_schema.sql, istanbul_demo.sql, fleet_history.sql and simulation.sql in order once on a new MySQL server. The schema is bosphoroute_istanbul. Set DB_HOST, DB_PORT, DB_NAME, DB_USER and DB_PASSWORD for a dedicated application account. Run `python -m uvicorn main:app --host 127.0.0.1` and open /ui.
 
 ## Deployment
 
@@ -26,10 +26,18 @@ Create the schema and import the demo once on an empty MySQL 8 server. Use rende
 
 ## Checking passenger loads
 
-Run presentation.sql with a MySQL client on the Istanbul database. The first result identifies the server and schema. The remaining results show line totals, per-trip counts and ordered stops for the selected trip. SQL NULL corresponds to a dash in the UI. Change @line to inspect another route. The map requests /routes/{route_id}/stop-flow?trip_id=... and uses vw_trip_occupancy for the selected trip. Route totals continue to include every measured trip. Run python test_flow.py with httpx installed and the local database environment configured to compare every trip with live-occupancy.
+Run presentation.sql with a MySQL client on the Istanbul database. The first result identifies the server and schema. The remaining results show line totals, per-trip counts and ordered stops for the selected trip. SQL NULL corresponds to a dash in the UI. Change @line to inspect another route. The map requests /routes/{route_id}/stop-flow?trip_id=... and uses vw_trip_occupancy for the selected trip. The map header shows completed trips only. Stop rankings include all measured boardings. Run python test_flow.py with httpx installed and the local database environment configured to compare every trip with live-occupancy.
 
 ## Fleet history
 
 After loading istanbul_demo.sql, run fleet_history.sql for the original 36 vehicles. Docker runs both automatically. The synthetic backfill models four Friday departures and two Saturday departures per vehicle, before the Sunday demonstration. The maintenance status describes Sunday only. Run check_history.sql to inspect capacity, overlaps, passenger balances and time-of-day averages.
 
 The fleet screen separates the most recent stop reading from mean occupancy across measured stops on that trip. Geçmiş lists measured trips and links to their ordered stops. A completed trip can finish at zero even if its peak was high.
+
+## Shared simulation
+
+Apply simulation.sql once to an existing Istanbul installation after fleet_history.sql. Run simulation_queries.sql in the MySQL client to compare live results with the UI. In the free container all four scripts run on startup. Local and hosted databases are independent.
+
+Start at 17:00 Istanbul time on 14 December 2026. A run ends at 22:00. At the default 60x rate one wall-clock second advances the demo by one minute. Timing uses MySQL UTC timestamps and an application worker. The worker locks SimulationClock and commits each batch of PassengerCounts, Trips statuses and hourly RouteDemand rows together. Polling clients do not create counts. SimulationEvents holds planned events derived from Friday profiles, not observed passenger records. The first trips start before 17:00 to populate the opening stops. Subsequent trips rotate active vehicles. No GPS or sensor data is used.
+
+The /simulation GET endpoint returns the shared state. POST accepts an action of start, pause, speed or reset and optional speed (1, 10, 30, 60 or 120). On Render the operator login is required to change state. Reset removes only generated trips, their dependent counts, queued events and tagged automatic snapshots. It leaves normal records and manually requested snapshots intact. An active run uses its own trips. Enter manual counts on other trips. Restarting the free Render container recreates the entire demo database.

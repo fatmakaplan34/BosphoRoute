@@ -18,7 +18,7 @@ async def protect(request: Request, call_next):
     path = request.url.path
     preview = os.getenv("PUBLIC_DEMO") == "1" and (
         path in ("/", "/ui", "/routes", "/buses", "/trips", "/dashboard",
-                 "/measurements", "/allocations", "/demand")
+                 "/simulation", "/measurements", "/allocations", "/demand")
         or path.startswith(("/panel-assets/", "/routes/", "/trips/"))
     )
     if (path == "/healthz" or preview) and request.method in ("GET", "HEAD"):

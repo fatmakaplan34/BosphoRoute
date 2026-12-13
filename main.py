@@ -5,8 +5,11 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel
 from db import db_cursor
+import simulation
 
 app = FastAPI(title="BosphoRoute — Live Client & Endpoint API (CED)")
+
+simulation.install(app)
 
 PERIOD_HOURS = {
     "AM_PEAK": (6, 10),
@@ -172,6 +175,12 @@ def get_route_stop_flow(route_id: int, bus_id: Optional[int] = Query(default=Non
             (route_id,),
         )
         stops = cur.fetchall()
+        cur.execute("""
+            SELECT SUM(p.boarding_count) AS boardings, SUM(p.alighting_count) AS alightings
+            FROM Trips t JOIN PassengerCounts p ON p.trip_id=t.trip_id
+            WHERE t.route_id=%s AND t.trip_status='Completed'
+        """,(route_id,))
+        completed = cur.fetchone()
 
         # Route totals above include all trips. Only a measured stop on the
         # selected trip can have a trip load, including a measured zero.
@@ -214,7 +223,7 @@ def get_route_stop_flow(route_id: int, bus_id: Optional[int] = Query(default=Non
                         trip_alightings=count.get("alighting_count"),
                         cumulative_passenger_load=count.get("passengers_on_board"))
 
-    return {"route": route, "stops_flow": stops, "selected_bus": selected_bus_info, "geometry": road_geometry(route, stops)}
+    return {"completed": completed, "route": route, "stops_flow": stops, "selected_bus": selected_bus_info, "geometry": road_geometry(route, stops)}
 
 
 @app.post("/routes", status_code=201)
@@ -325,7 +334,12 @@ def update_bus(bus_id: int, bus_data: BusUpdateSchema):
     
     with db_cursor() as (_, cur):
         cur.execute(query, tuple(params))
-        if cur.rowcount == 0:
+        affected = cur.rowcount
+        cur.execute("""SELECT s.trip_id FROM SimulationTrips s JOIN Trips t USING(trip_id)
+                       WHERE t.bus_id=%s LIMIT 1 FOR UPDATE""", (bus_id,))
+        if cur.fetchone():
+            raise HTTPException(409, "Simülasyona bağlı araç değiştirilemez. Önce simülasyonu sıfırlayın.")
+        if affected == 0:
             cur.execute("SELECT bus_id FROM Buses WHERE bus_id = %s", (bus_id,))
             if cur.fetchone() is None:
                 raise HTTPException(status_code=404, detail=f"ID {bus_id} olan otobüs bulunamadı.")
@@ -378,6 +392,9 @@ def delete_trip_blocked(trip_id: int):
 @app.post("/passenger-counts", status_code=201)
 def create_passenger_count(payload: PassengerCountCreate):
     with db_cursor() as (_, cur):
+        cur.execute("SELECT trip_id FROM SimulationTrips WHERE trip_id=%s", (payload.trip_id,))
+        if cur.fetchone():
+            raise HTTPException(409, "Bu seferin sayımları simülasyon tarafından kaydediliyor.")
         cur.callproc(
             "sp_record_passenger_count",
             (

@@ -3,5 +3,11 @@
 <link rel="stylesheet" href="/panel-assets/leaflet.css"><link rel="stylesheet" href="/panel-assets/maplibre-gl.css">
 <link rel="stylesheet" href="/panel-assets/ui.css">
 <header><strong><b id="logo"></b>BosphoRoute</strong><nav></nav><aside>İstanbul <time></time><button id="refresh" aria-label="Yenile"></button></aside></header>
+<div id="simbar" hidden>
+ <div class="sim-name">Simülasyon <span id="simDate"></span></div>
+ <b id="simTime"></b><span id="simInfo"></span>
+ <select aria-label="Simülasyon hızı" id="speed"><option>1×</option><option>10×</option><option>30×</option><option selected>60×</option><option>120×</option></select>
+ <button class="primary" id="play">Başlat</button><button id="reset" title="Simülasyonu sıfırla" aria-label="Simülasyonu sıfırla">↺</button>
+</div>
 <main></main><div id="toast" role="status"></div>
 <script src="/panel-assets/leaflet.js"></script><script src="/panel-assets/maplibre-gl.js"></script><script src="/panel-assets/bridge.js"></script><script src="/panel-assets/atlas.js"></script><script src="/panel-assets/ui.js"></script></html>
