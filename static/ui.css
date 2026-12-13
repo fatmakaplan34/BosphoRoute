@@ -191,3 +191,12 @@ form :focus-visible,td select:focus-visible{outline:3px solid #007aff44}
 #departure{margin-top:6px;font-size:14px}
 .legend{min-height:38px}
 @media(max-width:760px){.panel .stats{margin-bottom:8px}.panel .metric{padding:4px 9px}.legend{min-height:32px}}
+.fleet-actions{display:flex;gap:6px;flex-wrap:wrap}
+.fleet-actions button{padding:0 10px}
+.fleet-actions output{flex-basis:100%}
+.history{width:min(810px,94vw);max-height:84dvh;padding:18px;border:0;border-radius:23px;background:#f2f6fa;color:inherit;box-shadow:var(--shadow)}
+.history::backdrop{background:#10243a55;backdrop-filter:blur(5px)}
+.history section{margin:14px 0 0;padding:16px}
+.history .flex button{color:var(--blue);background:#fff}
+.history th,.history td{padding:8px}
+@media(max-width:760px){.history{padding:12px}.history td{padding:4px 0}.history td:last-child button{width:100%}}

@@ -22,6 +22,7 @@ const fmt=v=>v?v.slice(0,16).replace('T',' '):'—'
 const pct=v=>v==null?'Sayım yok':'%'+Number(v).toLocaleString('tr-TR')
 const status=['Active','Maintenance','Inactive','Unknown']
 const periods={AM_PEAK:'Sabah · 06–10',MIDDAY:'Öğlen · 10–16',PM_PEAK:'Akşam · 16–20',NIGHT:'Gece · 20–24'}
+let historyRows=[]
 let page=0,seq=0,rid,bid,tid,map,routes,buses,trips,timer
 const route=id=>routes.find(r=>r.route_id==id)
 const plate=id=>buses.find(b=>b.bus_id==id)?.registration_number
@@ -122,11 +123,14 @@ async function load(next=page){
  }
  let html='<h1>'+pages[page]+'</h1>'
  if(page===1){
- const {fleet}=await api('/measurements')
+ const {fleet,history}=await api('/measurements')
+ if(token!==seq)return
+ historyRows=history
  html+=form('buses','Otobüs ekle',input('registration_number','Plaka','text')+input('bus_type','Araç tipi','text')+input('capacity','Kapasite','number',1)+enums('status','Durum',status))
- html+=table('Araçlar',['Plaka','Tip','Kapasite','Son sefer ölçümü','Doluluk','Durum',''],b.map(x=>{
+ html+=table('Araçlar',['Plaka','Tip','Kapasite','Son ölçüm','Son doluluk','Sefer ort.','Durum','İşlem'],b.map(x=>{
  const m=fleet.find(y=>y.bus_id===x.bus_id)
- return [esc(x.registration_number),esc(x.bus_type),x.capacity,fmt(m?.measured_at),pct(m?.percentage),`<select aria-label="Durum ${esc(x.registration_number)}">${options(status,s=>s,s=>s,x.status)}</select>`,`<button data-bus="${x.bus_id}">Güncelle</button><output></output>`]
+ const latest=history.find(h=>h.trip_id===m?.trip_id)
+ return [esc(x.registration_number),esc(x.bus_type),x.capacity,fmt(m?.measured_at),pct(m?.percentage),pct(latest?.avg_pct),`<select aria-label="Durum ${esc(x.registration_number)}">${options(status,s=>s,s=>s,x.status)}</select>`,`<div class="fleet-actions"><button data-history="${x.bus_id}">Geçmiş</button><button data-bus="${x.bus_id}">Güncelle</button><output></output></div>`]
  }))
  }
  if(page===2){
@@ -189,10 +193,35 @@ main.onsubmit=e=>{
  for(const el of f.elements)if(el.type==='datetime-local')data[el.name]=el.value.replace('T',' ')+':00'
  save(f.querySelector('button'),f.dataset.url,data)
 }
+function showHistory(id){
+ const dialog=document.createElement('dialog')
+ dialog.className='history'
+ dialog.setAttribute('aria-label','Sefer geçmişi')
+ const rows=historyRows.filter(h=>h.bus_id==id)
+ dialog.innerHTML=`<div class="flex"><strong>${esc(plate(id))}</strong><button type="button" aria-label="Kapat">Kapat</button></div>`+
+ table('Sefer geçmişi',['Kalkış','Hat','Biniş','Ort. doluluk','Tepe doluluk',''],rows.map(h=>[
+ fmt(h.departure_time),code(h.route_id),h.boardings,pct(h.avg_pct),pct(h.peak_pct),
+ `<button data-view="${h.trip_id}">Duraklar</button>`]))
+ dialog.onclick=e=>{
+  const button=e.target.closest('button')
+  if(!button)return
+  dialog.close()
+  if(button.dataset.view){
+   tid=+button.dataset.view
+   rid=trips.find(t=>t.trip_id===tid).route_id
+   window.scrollTo(0,0)
+   load(0)
+  }
+ }
+ dialog.onclose=()=>dialog.remove()
+ document.body.append(dialog)
+ dialog.showModal()
+}
 document.onclick=e=>{
  const btn=e.target.closest('button')
  if(!btn)return
  const {go,trip,bus,approve}=btn.dataset
+ if(btn.dataset.history)showHistory(+btn.dataset.history)
  if(go!=null){window.scrollTo(0,0);load(+go)}
  if(trip){tid=+trip;window.scrollTo(0,0);load(3)}
  if(bus)save(btn,'/buses/'+bus,{status:btn.closest('tr').querySelector('select').value},'PATCH')

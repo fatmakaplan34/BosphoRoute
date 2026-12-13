@@ -25,6 +25,7 @@ for i in {1..90}; do
 done
 "${client[@]}" < istanbul_schema.sql >/dev/null
 "${client[@]}" < istanbul_demo.sql >/dev/null
+"${client[@]}" < fleet_history.sql >/dev/null
 "${client[@]}" <<SQL
 CREATE USER 'panel'@'localhost' IDENTIFIED BY '$DB_PASSWORD';
 GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE ON bosphoroute_istanbul.* TO 'panel'@'localhost';

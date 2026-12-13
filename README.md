@@ -27,3 +27,9 @@ Create the schema and import the demo once on an empty MySQL 8 server. Use rende
 ## Checking passenger loads
 
 Run presentation.sql with a MySQL client on the Istanbul database. The first result identifies the server and schema. The remaining results show line totals, per-trip counts and ordered stops for the selected trip. SQL NULL corresponds to a dash in the UI. Change @line to inspect another route. The map requests /routes/{route_id}/stop-flow?trip_id=... and uses vw_trip_occupancy for the selected trip. Route totals continue to include every measured trip. Run python test_flow.py with httpx installed and the local database environment configured to compare every trip with live-occupancy.
+
+## Fleet history
+
+After loading istanbul_demo.sql, run fleet_history.sql for the original 36 vehicles. Docker runs both automatically. The synthetic backfill models four Friday departures and two Saturday departures per vehicle, before the Sunday demonstration. The maintenance status describes Sunday only. Run check_history.sql to inspect capacity, overlaps, passenger balances and time-of-day averages.
+
+The fleet screen separates the most recent stop reading from mean occupancy across measured stops on that trip. Geçmiş lists measured trips and links to their ordered stops. A completed trip can finish at zero even if its peak was high.

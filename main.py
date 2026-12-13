@@ -344,7 +344,7 @@ def delete_bus_blocked(bus_id: int):
 @app.get("/trips")
 def get_trips():
     with db_cursor() as (_, cur):
-        cur.execute("SELECT * FROM Trips ORDER BY trip_id DESC")
+        cur.execute("SELECT * FROM Trips ORDER BY departure_time DESC, trip_id DESC")
         return cur.fetchall()
 
 
@@ -478,7 +478,7 @@ def delete_passenger_count_blocked(count_id: int):
 @app.get("/demand")
 def get_demand():
     with db_cursor() as (_, cur):
-        cur.execute("SELECT * FROM RouteDemand ORDER BY demand_id DESC")
+        cur.execute("SELECT * FROM RouteDemand ORDER BY analysis_date DESC, demand_id DESC")
         return cur.fetchall()
 
 
@@ -831,4 +831,14 @@ def measurements():
             SELECT route_id, MAX(occupancy_percentage) AS peak
             FROM vw_trip_occupancy GROUP BY route_id
         """)
-        return {"fleet": fleet, "routes": cur.fetchall()}
+        routes = cur.fetchall()
+        cur.execute("""
+            SELECT t.bus_id, t.trip_id, t.route_id, t.departure_time, t.trip_status,
+                   SUM(v.boarding_count) AS boardings,
+                   ROUND(AVG(v.occupancy_percentage), 2) AS avg_pct,
+                   MAX(v.occupancy_percentage) AS peak_pct
+            FROM Trips t JOIN vw_trip_occupancy v ON t.trip_id = v.trip_id
+            GROUP BY t.bus_id, t.trip_id, t.route_id, t.departure_time, t.trip_status
+            ORDER BY t.departure_time DESC, t.trip_id DESC
+        """)
+        return {"fleet": fleet, "routes": routes, "history": cur.fetchall()}
