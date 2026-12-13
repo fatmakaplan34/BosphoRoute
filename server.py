@@ -1,4 +1,4 @@
-"""Deployment entry point. Keep the full API behind authentication."""
+"""Deployment entry point. Optional public preview with authenticated writes."""
 import os
 import secrets
 from fastapi import Request
@@ -15,7 +15,13 @@ basic = HTTPBasic(auto_error=False)
 
 @app.middleware("http")
 async def protect(request: Request, call_next):
-    if request.url.path == "/healthz" and request.method in ("GET", "HEAD"):
+    path = request.url.path
+    preview = os.getenv("PUBLIC_DEMO") == "1" and (
+        path in ("/", "/ui", "/routes", "/buses", "/trips", "/dashboard",
+                 "/measurements", "/allocations", "/demand")
+        or path.startswith(("/panel-assets/", "/routes/", "/trips/"))
+    )
+    if (path == "/healthz" or preview) and request.method in ("GET", "HEAD"):
         return await call_next(request)
     try:
         credentials = await basic(request)

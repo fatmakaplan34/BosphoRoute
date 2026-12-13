@@ -14,6 +14,12 @@ Use server:app behind HTTPS. The username is operator and PANEL_PASSWORD must be
 
 IETT GetRoutePinV2 provided route sections and stop coordinates. Source URLs are recorded in istanbul_demo.sql. The vehicle, schedule, allocation and passenger records simulate 13 December 2026. Vehicle markers represent the most recent count, not GPS. The map uses OpenFreeMap, OpenMapTiles and OpenStreetMap. Vendored libraries include their licenses in static/.
 
-## Render setup
+## Temporary Render demo
 
-Create the schema and import the demo once on an empty MySQL 8 server. Use render.yaml for the free web service. Set the MySQL host, port, application username and password in Render. Add the database provider's CA certificate as the secret file mysql-ca.pem. The client verifies both the certificate and hostname. The generated PANEL_PASSWORD is available in Render's environment settings. Do not paste it into chat or commit it. Deployments never reset the database.
+Use render.yaml as a Blueprint with the free Docker web service. Render generates PANEL_PASSWORD. Anyone with the URL can read the synthetic data. Creating and editing records requires the operator account. The MySQL 8.4 server uses a local Unix socket only. Every cold start, restart or redeployment creates a new temporary database and loads the Istanbul fixture. Do not enter personal or production data. No data is replicated to the development Mac.
+
+Local container test: set PANEL_PASSWORD to a random ASCII value (at least 16 characters), build with `docker build -t bosphoroute .`, then run `docker run --rm -e PANEL_PASSWORD -p 127.0.0.1:10000:10000 bosphoroute`. Open http://127.0.0.1:10000/ui.
+
+## Future persistent Render setup
+
+Create the schema and import the demo once on an empty MySQL 8 server. Use render-persistent.yaml for the Python web service. Set the MySQL host, port, application username and password in Render. Add the database provider's CA certificate as the secret file mysql-ca.pem. The client verifies both the certificate and hostname. The generated PANEL_PASSWORD is available in Render's environment settings. Do not paste it into chat or commit it. Deployments never reset the database.

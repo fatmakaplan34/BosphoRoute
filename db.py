@@ -9,7 +9,9 @@ load_dotenv()
 
 def get_connection():
     tls = {}
-    if os.getenv("DB_CA_FILE"):
+    if os.getenv("DB_SOCKET"):
+        tls = dict(unix_socket=os.environ["DB_SOCKET"], ssl_disabled=True)
+    elif os.getenv("DB_CA_FILE"):
         tls = dict(ssl_ca=os.environ["DB_CA_FILE"], ssl_verify_cert=True,
                    ssl_verify_identity=True)
     elif os.getenv("RENDER"):
