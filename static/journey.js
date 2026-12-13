@@ -102,10 +102,8 @@ class Journey extends L.Layer {
   ctx.setTransform(ratio,0,0,ratio,0,0)
   ctx.clearRect(0,0,size.x,size.y)
   const offset=map.getPixelOrigin().add(origin),scale=map.getZoomScale(map.getZoom(),0)
-  // Only project the coordinates. Widths and dash spacing stay in CSS pixels.
   ctx.lineCap=ctx.lineJoin='round'
-  const stroke=(from,to,dashed)=>{
-   if(to<=from)return
+  const path=(from,to)=>{
    const a=this.point(from),b=this.point(to)
    ctx.beginPath()
    ctx.moveTo(a.x*scale-offset.x,a.y*scale-offset.y)
@@ -114,15 +112,40 @@ class Journey extends L.Layer {
     if(v.distance>from)ctx.lineTo(v.x*scale-offset.x,v.y*scale-offset.y)
    }
    ctx.lineTo(b.x*scale-offset.x,b.y*scale-offset.y)
-   ctx.setLineDash(dashed?[6,12]:[])
-   ctx.lineDashOffset=dashed?from*scale:0
-   for(const [width,color] of dashed?[[8,'#ffffffda'],[5,'#388cff']]:[[11,'white'],[8,'#0056d8'],[5,'#1485ff']]){
-    ctx.lineWidth=width
-    ctx.strokeStyle=color
-    ctx.stroke()
-   }
   }
-  stroke(this.progress,this.reveal,true)
-  stroke(0,Math.min(this.progress,this.reveal),false)
+  const stroke=(width,color)=>{
+   ctx.lineWidth=width
+   ctx.strokeStyle=color
+   ctx.stroke()
+  }
+  if(this.reveal>this.progress){
+   // Anchor every dash to the route origin, independent of the bus and reveal.
+   // Each whole zoom doubles the spacing. Fade in the midpoints before
+   // switching levels so existing marks never slide along the road.
+   const zoom=map.getZoom()
+   const spacing=15*map.getZoomScale(zoom,Math.floor(zoom))
+   const length=6
+   const midpoints=Math.max(0,Math.min(1,(spacing-23)/7))
+   path(0,this.reveal)
+   ctx.save()
+   ctx.setLineDash([length,spacing-length])
+   const dashes=(shift,opacity)=>{
+    ctx.lineDashOffset=length/2+shift
+    ctx.globalAlpha=opacity
+    stroke(8,'#ffffffda')
+    stroke(5,'#388cff')
+   }
+   dashes(0,1)
+   if(midpoints>0)dashes(spacing/2,midpoints)
+   ctx.restore()
+  }
+  // The wider continuous stroke covers all marks behind the vehicle.
+  const end=Math.min(this.progress,this.reveal)
+  if(end>0){
+   path(0,end)
+   stroke(11,'white')
+   stroke(8,'#0056d8')
+   stroke(5,'#1485ff')
+  }
  }
 }
